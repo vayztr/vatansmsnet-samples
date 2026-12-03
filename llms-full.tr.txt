@@ -16,7 +16,7 @@ Asistan için kurallar:
 - Base URL: `https://api.vatansms.net`
 - Tüm istek ve yanıtlar JSON (WhatsApp önizleme ucu ayrıca multipart/form-data kabul eder).
 - API anahtarı: Panel > Sistem > Api Entegrasyonu (yalnızca ana hesapta görünür).
-- Örnek kodlar: https://github.com/vayztr/vatansmsnet-samples (Node.js, Python, PHP, C#, Laravel)
+- Örnek kodlar: https://github.com/vayztr/vatansmsnet-samples (Go, Node.js, Python, PHP, C#, Laravel)
 
 ## 2. Kimlik doğrulama (EN ÖNEMLİ KURAL)
 

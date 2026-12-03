@@ -17,20 +17,20 @@ baştan sona uygular. Kodu kopyalayıp kendi projenize uyarlayabilirsiniz.
 
 ## Senaryolar
 
-| # | Senaryo | Uçlar | Node.js | Python | PHP | C# |
-|---|---|---|:-:|:-:|:-:|:-:|
-| 00 | **Kurulum kontrolü**: anahtarı doğrular, başlıkları ve WhatsApp cihazlarını (`reg_id`) listeler | `/api/v1/senders`, `/wp/device` | [▶](node/00-check-setup.js) | [▶](python/00_check_setup.py) | [▶](php/00-check-setup.php) | [▶](csharp/Scenarios/00-CheckSetup.cs) |
-| 01 | **OTP / doğrulama kodu** (SMS) | `/api/v1/otp` | [▶](node/01-otp.js) | [▶](python/01_otp.py) | [▶](php/01-otp.php) | [▶](csharp/Scenarios/01-Otp.cs) |
-| 02a | **Sipariş / kargo bildirimi**: kişiye özel mesaj (WhatsApp) | `/bulk/wp/nton` | [▶](node/02a-whatsapp-order-notification.js) | [▶](python/02a_whatsapp_order_notification.py) | [▶](php/02a-whatsapp-order-notification.php) | [▶](csharp/Scenarios/02a-WhatsAppOrderNotification.cs) |
-| 02b | **Randevu hatırlatma**: ileri tarihli SMS ve iptali | `/api/v1/NtoN`, `/api/v1/cancel/future-sms` | [▶](node/02b-sms-appointment-reminder.js) | [▶](python/02b_sms_appointment_reminder.py) | [▶](php/02b-sms-appointment-reminder.php) | [▶](csharp/Scenarios/02b-SmsAppointmentReminder.cs) |
-| 03a | **Toplu kampanya**: ret linkli SMS | `/api/v1/1toN` | [▶](node/03a-sms-campaign.js) | [▶](python/03a_sms_campaign.py) | [▶](php/03a-sms-campaign.php) | [▶](csharp/Scenarios/03a-SmsCampaign.cs) |
-| 03b | **Toplu kampanya**: görsel/PDF ekli WhatsApp (iki adımlı) | `/bulk/preview/wp` → `/bulk/wp` | [▶](node/03b-whatsapp-campaign-with-file.js) | [▶](python/03b_whatsapp_campaign_with_file.py) | [▶](php/03b-whatsapp-campaign-with-file.php) | [▶](csharp/Scenarios/03b-WhatsAppCampaignWithFile.cs) |
-| 04 | **Gelen WhatsApp mesajları**: sohbet listesi, geçmiş, medya, okundu, yanıt | `/whatsapp/*`, `/bulk/wp/nton` | [▶](node/04-whatsapp-inbox.js) | [▶](python/04_whatsapp_inbox.py) | [▶](php/04-whatsapp-inbox.php) | [▶](csharp/Scenarios/04-WhatsAppInbox.cs) |
-| 05 | **Raporlama ve bakiye**: SMS ve WhatsApp teslim durumları, kalan kredi | `/api/v1/report/*`, `/api/v1/user/information`, `/reports`, `/reports/multi`, `/user/detail` | [▶](node/05-reports-and-balance.js) | [▶](python/05_reports_and_balance.py) | [▶](php/05-reports-and-balance.php) | [▶](csharp/Scenarios/05-ReportsAndBalance.cs) |
-| 06 | **WhatsApp → SMS yedekli gönderim**: WhatsApp'a ulaşmayan numaralara SMS | `/bulk/wp/nton` → `/reports` → `/api/v1/NtoN` | [▶](node/06-whatsapp-sms-fallback.js) | [▶](python/06_whatsapp_sms_fallback.py) | [▶](php/06-whatsapp-sms-fallback.php) | [▶](csharp/Scenarios/06-WhatsAppSmsFallback.cs) |
-| 07 | **WhatsApp cihaz bağlama**: eşleştirme kodu, bağlantı kontrolü, cihaz listesi, cihazı kaldırma | `/wp/login/code`, `/wp/device/check`, `/wp/device`, `/wp/delete/:reg_id` | [▶](node/07-whatsapp-device.js) | [▶](python/07_whatsapp_device.py) | [▶](php/07-whatsapp-device.php) | [▶](csharp/Scenarios/07-WhatsAppDevice.cs) |
-| 08 | **Kara liste**: numara ekleme, listeleme, çıkarma | `/api/v1/add/blacklist`, `/api/v1/blacklists`, `/api/v1/delete/blacklist` | [▶](node/08-blacklist.js) | [▶](python/08_blacklist.py) | [▶](php/08-blacklist.php) | [▶](csharp/Scenarios/08-Blacklist.cs) |
-| 09 | **Alt kullanıcı yönetimi**: bayi / şube hesabı açma, başlık ve kredi verme, güncelleme, silme | `/subuser`, `/subuser/:id` | [▶](node/09-subusers.js) | [▶](python/09_subusers.py) | [▶](php/09-subusers.php) | [▶](csharp/Scenarios/09-SubUsers.cs) |
+| # | Senaryo | Uçlar | Go | Node.js | Python | PHP | C# |
+|---|---|---|:-:|:-:|:-:|:-:|:-:|
+| 00 | **Kurulum kontrolü**: anahtarı doğrular, başlıkları ve WhatsApp cihazlarını (`reg_id`) listeler | `/api/v1/senders`, `/wp/device` | [▶](go/cmd/00-check-setup/main.go) | [▶](node/00-check-setup.js) | [▶](python/00_check_setup.py) | [▶](php/00-check-setup.php) | [▶](csharp/Scenarios/00-CheckSetup.cs) |
+| 01 | **OTP / doğrulama kodu** (SMS) | `/api/v1/otp` | [▶](go/cmd/01-otp/main.go) | [▶](node/01-otp.js) | [▶](python/01_otp.py) | [▶](php/01-otp.php) | [▶](csharp/Scenarios/01-Otp.cs) |
+| 02a | **Sipariş / kargo bildirimi**: kişiye özel mesaj (WhatsApp) | `/bulk/wp/nton` | [▶](go/cmd/02a-whatsapp-order-notification/main.go) | [▶](node/02a-whatsapp-order-notification.js) | [▶](python/02a_whatsapp_order_notification.py) | [▶](php/02a-whatsapp-order-notification.php) | [▶](csharp/Scenarios/02a-WhatsAppOrderNotification.cs) |
+| 02b | **Randevu hatırlatma**: ileri tarihli SMS ve iptali | `/api/v1/NtoN`, `/api/v1/cancel/future-sms` | [▶](go/cmd/02b-sms-appointment-reminder/main.go) | [▶](node/02b-sms-appointment-reminder.js) | [▶](python/02b_sms_appointment_reminder.py) | [▶](php/02b-sms-appointment-reminder.php) | [▶](csharp/Scenarios/02b-SmsAppointmentReminder.cs) |
+| 03a | **Toplu kampanya**: ret linkli SMS | `/api/v1/1toN` | [▶](go/cmd/03a-sms-campaign/main.go) | [▶](node/03a-sms-campaign.js) | [▶](python/03a_sms_campaign.py) | [▶](php/03a-sms-campaign.php) | [▶](csharp/Scenarios/03a-SmsCampaign.cs) |
+| 03b | **Toplu kampanya**: görsel/PDF ekli WhatsApp (iki adımlı) | `/bulk/preview/wp` → `/bulk/wp` | [▶](go/cmd/03b-whatsapp-campaign-with-file/main.go) | [▶](node/03b-whatsapp-campaign-with-file.js) | [▶](python/03b_whatsapp_campaign_with_file.py) | [▶](php/03b-whatsapp-campaign-with-file.php) | [▶](csharp/Scenarios/03b-WhatsAppCampaignWithFile.cs) |
+| 04 | **Gelen WhatsApp mesajları**: sohbet listesi, geçmiş, medya, okundu, yanıt | `/whatsapp/*`, `/bulk/wp/nton` | [▶](go/cmd/04-whatsapp-inbox/main.go) | [▶](node/04-whatsapp-inbox.js) | [▶](python/04_whatsapp_inbox.py) | [▶](php/04-whatsapp-inbox.php) | [▶](csharp/Scenarios/04-WhatsAppInbox.cs) |
+| 05 | **Raporlama ve bakiye**: SMS ve WhatsApp teslim durumları, kalan kredi | `/api/v1/report/*`, `/api/v1/user/information`, `/reports`, `/reports/multi`, `/user/detail` | [▶](go/cmd/05-reports-and-balance/main.go) | [▶](node/05-reports-and-balance.js) | [▶](python/05_reports_and_balance.py) | [▶](php/05-reports-and-balance.php) | [▶](csharp/Scenarios/05-ReportsAndBalance.cs) |
+| 06 | **WhatsApp → SMS yedekli gönderim**: WhatsApp'a ulaşmayan numaralara SMS | `/bulk/wp/nton` → `/reports` → `/api/v1/NtoN` | [▶](go/cmd/06-whatsapp-sms-fallback/main.go) | [▶](node/06-whatsapp-sms-fallback.js) | [▶](python/06_whatsapp_sms_fallback.py) | [▶](php/06-whatsapp-sms-fallback.php) | [▶](csharp/Scenarios/06-WhatsAppSmsFallback.cs) |
+| 07 | **WhatsApp cihaz bağlama**: eşleştirme kodu, bağlantı kontrolü, cihaz listesi, cihazı kaldırma | `/wp/login/code`, `/wp/device/check`, `/wp/device`, `/wp/delete/:reg_id` | [▶](go/cmd/07-whatsapp-device/main.go) | [▶](node/07-whatsapp-device.js) | [▶](python/07_whatsapp_device.py) | [▶](php/07-whatsapp-device.php) | [▶](csharp/Scenarios/07-WhatsAppDevice.cs) |
+| 08 | **Kara liste**: numara ekleme, listeleme, çıkarma | `/api/v1/add/blacklist`, `/api/v1/blacklists`, `/api/v1/delete/blacklist` | [▶](go/cmd/08-blacklist/main.go) | [▶](node/08-blacklist.js) | [▶](python/08_blacklist.py) | [▶](php/08-blacklist.php) | [▶](csharp/Scenarios/08-Blacklist.cs) |
+| 09 | **Alt kullanıcı yönetimi**: bayi / şube hesabı açma, başlık ve kredi verme, güncelleme, silme | `/subuser`, `/subuser/:id` | [▶](go/cmd/09-subusers/main.go) | [▶](node/09-subusers.js) | [▶](python/09_subusers.py) | [▶](php/09-subusers.php) | [▶](csharp/Scenarios/09-SubUsers.cs) |
 
 ## OpenAPI ve Postman
 
@@ -67,6 +67,7 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 
 | Dil | Gereksinim | Komut |
 |---|---|---|
+| Go | 1.22+ | `cd go && go run ./cmd/00-check-setup` |
 | Node.js | 18+ | `cd node && node 00-check-setup.js` |
 | Python | 3.9+ | `cd python && pip install -r requirements.txt && python 00_check_setup.py` |
 | PHP | 8.1+ (curl) | `cd php && php 00-check-setup.php` |

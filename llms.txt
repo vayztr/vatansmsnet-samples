@@ -1,6 +1,6 @@
 # VatanSMS.Net API Samples
 
-> Runnable integration samples (Node.js, Python, PHP, C#, Laravel) for the VatanSMS.Net SMS and WhatsApp API.
+> Runnable integration samples (Go, Node.js, Python, PHP, C#, Laravel) for the VatanSMS.Net SMS and WhatsApp API.
 > Base URL https://api.vatansms.net. SMS endpoints take the API key in the JSON body (`api_key`);
 > WhatsApp endpoints take it in the `X-Api-Key` header. Docs and code comments are in Turkish (customers are in Türkiye).
 
@@ -23,6 +23,7 @@ To have an AI assistant build a VatanSMS integration, give it the single-file fu
 
 ## Sample code
 
+- [Go client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/go/vatansms/client.go)
 - [Node.js client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/node/lib/client.js)
 - [Python client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/python/vatansms_client.py)
 - [PHP client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/php/VatanSmsClient.php)

@@ -16,6 +16,7 @@ closest to their stack (`node/`, `python/`, `php/`, `csharp/`, `laravel/`), and 
 
 | Folder | Contents | Check command |
 |---|---|---|
+| `go/` | Go 1.22+, standard library only (`vatansms/` client + `cmd/<scenario>`) | `go vet ./... && go test ./...` |
 | `node/` | Node.js 18+, no dependencies (`lib/client.js` + scenarios) | `for f in lib/*.js *.js; do node --check "$f"; done` |
 | `python/` | Python 3.9+, `requests` (`vatansms_client.py` + scenarios) | `python -m py_compile *.py` |
 | `php/` | PHP 8.1+, curl, no Composer (`VatanSmsClient.php` + scenarios) | `for f in *.php; do php -l "$f"; done` |
@@ -28,7 +29,7 @@ closest to their stack (`node/`, `python/`, `php/`, `csharp/`, `laravel/`), and 
 
 ## Rules
 
-- **Parity across the four languages:** if you change a scenario, update its counterparts in `node/`, `python/`, `php/`,
+- **Parity across the five languages:** if you change a scenario, update its counterparts in `go/`, `node/`, `python/`, `php/`,
   `csharp/` with the same behavior. Scenario numbers and names are identical in every language (00, 01, 02a …).
 - **Verified behavior only:** samples reflect how the API behaves today. When adding an endpoint or behavior, verify it
   with a working request or with the backend team, and update `llms-full.txt`, `llms-full.tr.txt`, `docs/` and

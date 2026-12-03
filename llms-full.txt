@@ -18,7 +18,7 @@ Rules for the assistant:
 - Base URL: `https://api.vatansms.net`
 - Requests and responses are JSON (the WhatsApp preview endpoint additionally accepts multipart/form-data).
 - API key: customer panel > Sistem > Api Entegrasyonu (visible to the main account only, not sub-users).
-- Sample code: https://github.com/vayztr/vatansmsnet-samples (Node.js, Python, PHP, C#, Laravel)
+- Sample code: https://github.com/vayztr/vatansmsnet-samples (Go, Node.js, Python, PHP, C#, Laravel)
 
 ## 2. Authentication (MOST IMPORTANT RULE)
 
