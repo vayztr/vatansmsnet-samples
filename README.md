@@ -26,6 +26,10 @@ baştan sona uygular. Kodu kopyalayıp kendi projenize uyarlayabilirsiniz.
 | 03a | **Toplu kampanya**: ret linkli SMS | `/api/v1/1toN` | [▶](node/03a-sms-campaign.js) | [▶](python/03a_sms_campaign.py) | [▶](php/03a-sms-campaign.php) | [▶](csharp/Scenarios/03a-SmsCampaign.cs) |
 | 03b | **Toplu kampanya**: görsel/PDF ekli WhatsApp (iki adımlı) | `/bulk/preview/wp` → `/bulk/wp` | [▶](node/03b-whatsapp-campaign-with-file.js) | [▶](python/03b_whatsapp_campaign_with_file.py) | [▶](php/03b-whatsapp-campaign-with-file.php) | [▶](csharp/Scenarios/03b-WhatsAppCampaignWithFile.cs) |
 | 04 | **Gelen WhatsApp mesajları**: sohbet listesi, geçmiş, medya, okundu, yanıt | `/whatsapp/*`, `/bulk/wp/nton` | [▶](node/04-whatsapp-inbox.js) | [▶](python/04_whatsapp_inbox.py) | [▶](php/04-whatsapp-inbox.php) | [▶](csharp/Scenarios/04-WhatsAppInbox.cs) |
+| 05 | **Raporlama ve bakiye**: SMS ve WhatsApp teslim durumları, kalan kredi | `/api/v1/report/*`, `/api/v1/user/information`, `/reports`, `/reports/multi`, `/user/detail` | [▶](node/05-reports-and-balance.js) | [▶](python/05_reports_and_balance.py) | [▶](php/05-reports-and-balance.php) | [▶](csharp/Scenarios/05-ReportsAndBalance.cs) |
+| 06 | **WhatsApp → SMS yedekli gönderim**: WhatsApp'a ulaşmayan numaralara SMS | `/bulk/wp/nton` → `/reports` → `/api/v1/NtoN` | [▶](node/06-whatsapp-sms-fallback.js) | [▶](python/06_whatsapp_sms_fallback.py) | [▶](php/06-whatsapp-sms-fallback.php) | [▶](csharp/Scenarios/06-WhatsAppSmsFallback.cs) |
+| 07 | **WhatsApp cihaz bağlama**: eşleştirme kodu, bağlantı kontrolü, cihaz listesi, bağlantıyı sonlandırma | `/wp/login/code`, `/wp/device/check`, `/wp/device`, `/wp/logout/:reg_id` | [▶](node/07-whatsapp-device.js) | [▶](python/07_whatsapp_device.py) | [▶](php/07-whatsapp-device.php) | [▶](csharp/Scenarios/07-WhatsAppDevice.cs) |
+| 08 | **Kara liste**: numara ekleme, listeleme, çıkarma | `/api/v1/add/blacklist`, `/api/v1/blacklists`, `/api/v1/delete/blacklist` | [▶](node/08-blacklist.js) | [▶](python/08_blacklist.py) | [▶](php/08-blacklist.php) | [▶](csharp/Scenarios/08-Blacklist.cs) |
 
 ## Başlamadan önce
 
@@ -56,7 +60,8 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 | Laravel | PHP 8.2+, Composer | Kurulum adımları: [laravel/README.md](laravel/README.md) |
 
 > Örnekler **gerçek gönderim yapar** ve kredi harcar. Mesajlar `.env` dosyasındaki `TEST_PHONE` numarasına gider.
-> Tek istisna 02b'dir: SMS'i ileri tarihe planlar ve hemen iptal eder, iptal edilen kredi hesabınıza iade edilir.
+> İstisnalar: 02b SMS'i ileri tarihe planlar ve hemen iptal eder (kredi iade edilir); 05 yalnızca okuma yapar;
+> 08 varsayılan olarak uydurma bir numarayı kara listeye ekleyip tekrar siler.
 
 ## En sık yapılan hatalar
 
@@ -73,12 +78,20 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 | `ticari mesaj gönderimi için iys tanımlamanız bulunmamaktadır` | Ticari gönderim için önce panelden İYS bilgilerinizi (marka kodu) tanımlayın. |
 | Gelen mesajlar listesi hep boş (`chats: null`) | Hesapta aktif **Gelen Mesajlar paketi** yok ya da paket cihaz bağlandıktan sonra alınmış. Paketi kontrol edin, cihazı panelden çıkış yapıp yeniden bağlayın. |
 | Okundu işaretleme çalışmıyor ama `200` dönüyor | `/whatsapp/readchat` isteğindeki `chat` alanına sohbet anahtarı değil, müşterinin numarası (`with`) yazılır. |
+| SMS raporunda `data` boş (`null`) | Numara bazındaki kayıtlar gönderimden birkaç saniye sonra oluşur; kısa süre sonra tekrar sorgulayın. |
+| SMS rapor uçları `record not found` dönüyor | SMS rapor uçları yalnızca ana hesabın API anahtarıyla çalışır. |
+| `report/between` beklenen gönderimleri getirmiyor | `start_date` / `end_date` UTC olarak yorumlanır (Türkiye saatinden 3 saat geri). Yanıttaki tarihler ise Türkiye saatindedir. |
+| WhatsApp mesajı "beklemede" (`state: 4`) kalıyor | Sonuç gelene kadar aralıklarla sorgulayın. Durum kodları: [docs/status-codes.md](docs/status-codes.md) |
+| Cihaz silindi ama telefonda hâlâ bağlı görünüyor | `DELETE /wp/delete/:reg_id` yalnızca kaydı siler; bağlantıyı sonlandırmak için `POST /wp/logout/:reg_id` kullanın. |
+| Kod girildi ama cihaz listede yok | Eşleştirme `/wp/device/check` yanıtında `is_connect: true` görüldüğünde tamamlanır; bu ucu çağırın. |
+| Kara listeye ekleme `veri/veriler bulunamadı` dönüyor | Numarayı ülke koduyla gönderin: `+905551234567`. |
 
 ## Dokümanlar
 
 - [Kimlik doğrulama](docs/authentication.md): SMS ve WhatsApp'ta anahtarın gönderilmesi, e-imza koşulu, güvenlik
 - [Numara ve tarih biçimleri](docs/formats.md): telefon, `send_time` / `send_date`, karakter tipi, ret linki
 - [Yanıt ve hata biçimleri](docs/errors.md): uçların döndürdüğü gövdeler ve hata mesajlarını okuma
+- [Rapor ve durum kodları](docs/status-codes.md): hangi gönderimin hangi uçla sorgulanacağı, SMS ve WhatsApp durum değerleri, bakiye
 
 ## Yapay zekâ asistanları
 
@@ -87,7 +100,7 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 | [`llms-full.txt`](llms-full.txt) | Tek dosyalık, doğrulanmış API referansı (İngilizce; yapay zekâ araçları için önerilir). Asistanınıza bağlam olarak verin. |
 | [`llms-full.tr.txt`](llms-full.tr.txt) | Aynı referansın Türkçe sürümü |
 | [`llms.txt`](llms.txt) | [llms.txt](https://llmstxt.org) standardında dizin |
-| [`prompts/`](prompts/) | OTP, bildirim, gelen mesajlar ve entegrasyon gözden geçirme için hazır istemler (Türkçe; İngilizce: [`prompts/en/`](prompts/en/)) |
+| [`prompts/`](prompts/) | OTP, bildirim, gelen mesajlar, teslim raporları ve entegrasyon gözden geçirme için hazır istemler (Türkçe; İngilizce: [`prompts/en/`](prompts/en/)) |
 | [`AGENTS.md`](AGENTS.md) | Bu repoda çalışan kod asistanları için talimatlar |
 
 ## Hazır kütüphaneler (SDK)

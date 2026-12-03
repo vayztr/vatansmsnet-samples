@@ -36,5 +36,5 @@ closest to their stack (`node/`, `python/`, `php/`, `csharp/`, `laravel/`), and 
 - **Language:** the customers are in Türkiye, so code comments, docs and user-facing texts are Turkish; identifiers are English.
   AI-facing files (`llms.txt`, `llms-full.txt`, `prompts/en/`, this file) are English. Commit messages are English.
 - **CI:** `ci.yml` runs builds and Laravel tests on every PR (no API calls).
-  `smoke.yml` runs only the non-sending scenarios (00, 02b) against the live API every night;
+  `smoke.yml` runs only the non-sending scenarios (00, 02b, 05) against the live API every night;
   never add credit-spending scenarios to the smoke test.

@@ -23,5 +23,7 @@ for problems, point to the line and give the corrected code. Do not assume behav
 10. Does the `readchat` call send `with` as `chat`?
 11. Are sends done without blocking the user's request (queued)? Is a timeout set? Are permanent errors retried needlessly?
 12. OTP: is the code generated with a secure RNG, stored hashed and short-lived, with attempt and resend limits?
+13. Reports: are WhatsApp `state` values interpreted correctly (3 = not on WhatsApp, 4 = pending)?
+    Are `report/between` dates sent in UTC? Is SMS fallback triggered too early for still-pending WhatsApp messages?
 
 Finish with the 3 most critical problems in priority order.

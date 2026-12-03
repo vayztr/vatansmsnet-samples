@@ -152,6 +152,86 @@ Fields: `main_phone` = the account's WhatsApp number (no `+`, e.g. `905321112233
   CAUTION: `chat` takes the customer's number (`with`), NOT the chat key. A wrong value still returns 200 but changes nothing.
 - To reply, use `POST /bulk/wp/nton` with `reg_id` = the chat's `regid` and `target` = `"+" + with` (do not prefix +90; it may be a foreign number).
 
+### Reports and balance
+
+Which id is queried where:
+
+| Send | Id in the send response | Report endpoint |
+|---|---|---|
+| SMS (`/api/v1/otp`, `1toN`, `NtoN`) | `id` (int) | `POST /api/v1/report/detail` (per number), `POST /api/v1/report/single` (summary) |
+| WhatsApp `/bulk/wp/nton` | `reports[].reportId` (uuid, one per message) | `GET /reports?source=1&report_id=<uuid>` |
+| WhatsApp `/bulk/wp` | `data.report_id` (uuid) | `GET /reports?source=1&report_id=<uuid>` |
+
+SMS report endpoints take `api_key` in the body and work ONLY with the main account's key (a sub-user key → `record not found`).
+
+#### POST /api/v1/report/detail — SMS result per number
+Request `{"api_key":"...","report_id":14528263}` →
+`{"code":200,"status":"success","data":[{"id":912345,"phone":"905551234567","message":"...","status_description":"İletim başarılı.","result_time":"2026-12-03 13:06:30","created_at":"2026-12-03 13:06:15"}]}`
+- `status_description`: `"İletim başarılı."` (delivered) | `"İletim başarısız. Gönderim zaman aşımına uğradı."` (failed) | `""` (not final yet). There is no numeric status here.
+- Per-number rows are created a few seconds after the send; right after sending `data` can be `null` → retry later.
+- Do not send `page` (pagination is broken on this endpoint); all numbers come in one response.
+- Returned dates are Türkiye time, `YYYY-MM-DD HH:mm:ss`.
+
+#### POST /api/v1/report/single — SMS send summary
+Request `{"api_key":"...","report_id":14528263}` → `data`: `{"id","message","sender","credit_before","count","success","fail","created_at","completed_at"}`.
+An unknown id does NOT error: it returns 200 with `data.id == 0` → check `data.id != 0`.
+
+#### POST /api/v1/report/between — SMS sends in a date range
+Request `{"api_key":"...","start_date":"2026-11-30 21:00:00","end_date":"2026-12-03 20:59:59"}` (both required).
+- Input dates: only `YYYY-MM-DD HH:mm:ss`, interpreted as **UTC** (Türkiye time minus 3 h).
+- Returned `created_at` / `completed_at` are **Türkiye time**.
+- `data` items have the same fields as report/single; includes sends made from the panel; `null` when none.
+
+#### GET /reports?source=1&report_id=<uuid> — WhatsApp result per number
+Response is NOT wrapped in `data`: `{"wp":[{"ID":7781,"report_id":"...","phone":"5551234567","country_code":"90","content":"...","state":1,"is_read":false,"send_date_from_core":"2026-12-03T12:41:10+03:00"}],"wpTotalCount":1,"sms":null,"smsTotalCount":0,"status":200}`
+- `state`: 1 success | 2 failed | 3 number does not use WhatsApp | 4 pending | 5 paused. Final states: 1, 2, 3.
+  `3` means "not on WhatsApp" on every report endpoint ("pending" is 4).
+- Messages in state 2 or 3 get their WhatsApp credit refunded automatically.
+- "Read" is not a state: `is_read` boolean, may become true later.
+- `source=1` WhatsApp, `source=0` SMS (default when omitted). Pagination `page`, `count` (default 10).
+
+#### GET /reports/multi?source=1&page=1&count=10 — WhatsApp sends (campaigns), newest first
+Items: `report_id, campaign_name, total_count, success, fail, send_time, state` (campaign `state` 1 = completed, 4 pending, 5 paused).
+This endpoint does NOT filter by `report_id`; use `/reports?source=1&report_id=` for a specific send.
+
+#### Balance
+- SMS credit: `POST /api/v1/user/information` (body `api_key`) → `data.credit`.
+- SMS + WhatsApp credit: `GET /user/detail` (`X-Api-Key`) → `data.sms_credit`, `data.wp_credit`. It also returns personal account data; read only what you need and don't log it.
+
+#### Delivery tracking pattern
+There is NO delivery-report webhook for SMS or WhatsApp; poll the report endpoints:
+store the send id, poll unfinished items in a background job (e.g. every minute), stop at a final state.
+
+### WhatsApp → SMS fallback pattern
+1. Send with `POST /bulk/wp/nton`, keep `reportId` per message.
+2. Poll `GET /reports?source=1&report_id=` until `state` ∈ {1,2,3}.
+3. For state 2 or 3, send the same text via `POST /api/v1/NtoN`.
+4. Do NOT fall back for messages still pending (4/5) at your timeout — they may still be delivered and the person would get it twice.
+
+### Blacklist (SMS)
+
+Numbers on the blacklist are not sent to. The list belongs to the user of the API key (sub-users have separate lists).
+
+- `POST /api/v1/add/blacklist` `{"api_key":"...","phone":"+905551234567"}` → `{"code":200,"status":"success","data":"Girdiğiniz telefon numarası(+905551234567) başarıyla kara listenize eklendi."}`
+  - One number per call; country code REQUIRED (`+90...` or `90...`; `0555...` fails with `veri/veriler bulunamadı`).
+  - Already listed → `bu numara ile kayıtlı kayıt zaten bulunmaktadır`.
+- `POST /api/v1/blacklists` `{"api_key":"..."}` → `data`: `[{"id","phone":5551234567,"country_code":"90","created_at","updated_at","added_type","user_id",...}]`
+  - `phone` is a NUMBER without country code; build `"+" + country_code + phone`. Max 10,000 rows, no pagination.
+- `POST /api/v1/delete/blacklist` `{"api_key":"...","phone":"+905551234567"}` — `+` is stripped, then exact match on country code + number.
+  Not found → `veri/veriler bulunamadı`.
+
+### WhatsApp device connection (for companies with their own panel)
+
+- `POST /wp/login/code` `{"phone":"+905551234567"}` (country code required) → `{"status":200,"data":{"code":"<pairing code>","regId":"<reg id>"}}` (note camelCase `regId`).
+  The user enters the code on the phone: WhatsApp > Linked devices > Link a device > "Link with phone number instead".
+  Device limit reached → `maksimum cihaz sayısına ulaşıldı, ...`.
+- `POST /wp/device/check` `{"reg_id":"<regId>","phone":"+905551234567"}` → `{"status":200,"data":{"is_connect":true|false,"message":"...","data":{...device...}}}`.
+  Poll every few seconds until `data.is_connect == true`. Pairing completes — and the device is registered to the account — only when this endpoint sees `is_connect: true`. If you never call it, the device never appears in `/wp/device`.
+- `GET /wp/device` — list (see above).
+- `POST /wp/logout/:reg_id` → `{"status":200,"data":{"message":"...","is_loged":true}}` (`is_loged: true` = logout succeeded). Use this to unlink a device.
+  `DELETE /wp/delete/:reg_id` only deletes the record and does NOT end the WhatsApp session on the phone.
+- The "Gelen Mesajlar" package must be active BEFORE the device is connected for incoming messages to be received.
+
 ## 6. Common mistakes
 
 | Symptom | Cause / Fix |
@@ -170,6 +250,13 @@ Fields: `main_phone` = the account's WhatsApp number (no `+`, e.g. `905321112233
 | Incoming message list always empty | No Incoming Messages package, or the device was connected before the package |
 | readchat returns 200 but nothing is read | `chat` must be the `with` value |
 | 401 with the e-signature message | Account created after 2026-04-01 without a connected e-signature |
+| SMS report `data` is null right after sending | Per-number rows are created a few seconds later; retry |
+| SMS report endpoints return `record not found` | They only accept the main account's key |
+| `report/between` misses sends | Its input dates are UTC; returned dates are Türkiye time |
+| WhatsApp message stuck in `state: 4` | Not final yet; keep polling |
+| Device deleted but still linked on the phone | Use `POST /wp/logout/:reg_id`, not `DELETE /wp/delete/:reg_id` |
+| Code entered but device not listed | Call `POST /wp/device/check` until `is_connect: true` |
+| Blacklist add → `veri/veriler bulunamadı` | Send the number with country code |
 
 ## 7. Recommended client design
 

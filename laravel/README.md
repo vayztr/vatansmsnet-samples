@@ -5,7 +5,7 @@ VatanSMS.Net API'sini bir Laravel 12 uygulamasına eklemenin önerilen yolu. Pro
 | Dosya | Ne işe yarar? |
 |---|---|
 | [`config/vatansms.php`](config/vatansms.php) | API anahtarı, başlık, `reg_id` ve OTP ayarları (`.env` dosyasından okunur) |
-| [`app/Services/VatanSms/VatanSmsClient.php`](app/Services/VatanSms/VatanSmsClient.php) | API istemcisi. SMS ve WhatsApp kimlik doğrulama farkını kendi içinde çözer. |
+| [`app/Services/VatanSms/VatanSmsClient.php`](app/Services/VatanSms/VatanSmsClient.php) | API istemcisi: gönderim, iptal, raporlar (`smsReport`, `smsReportSummary`, `whatsAppReport`), bakiye (`smsCredit`, `whatsAppCredit`), kara liste. SMS ve WhatsApp kimlik doğrulama farkını kendi içinde çözer. |
 | [`app/Services/VatanSms/Format.php`](app/Services/VatanSms/Format.php) | Numara ve tarih biçimleri (`+905551234567`, `send_time`, `send_date`) |
 | [`app/Services/VatanSms/OtpService.php`](app/Services/VatanSms/OtpService.php) | OTP üretme, gönderme ve doğrulama: hash'li saklama, deneme sınırı, tekrar gönderme bekleme süresi |
 | [`app/Http/Controllers/OtpController.php`](app/Http/Controllers/OtpController.php) | `POST /otp/send` ve `POST /otp/verify` uçları |
@@ -57,6 +57,19 @@ php artisan test                                  # API'ye istek atmaz, kredi ha
 $user->notify(new OrderShipped('SP-10023', 'Yurtiçi Kargo', '7300123456'));          // WhatsApp
 $user->notify(new OrderShipped('SP-10023', 'Yurtiçi Kargo', '7300123456', 'sms'));   // SMS
 ```
+
+Raporlar, bakiye ve kara liste:
+
+```php
+$client = app(\App\Services\VatanSms\VatanSmsClient::class);
+
+$client->smsReport($smsId);                 // numara bazında SMS sonucu (status_description)
+$client->whatsAppReport($reportId);         // numara bazında WhatsApp sonucu (state: 1..5)
+$client->smsCredit(); $client->whatsAppCredit();
+$client->addToBlacklist('05551234567');     // ülke kodu otomatik eklenir
+```
+
+Durum kodları: [docs/status-codes.md](../docs/status-codes.md)
 
 `OrderShipped` bildirimi `ShouldQueue` olduğu için kuyrukta gönderilir. Kuyruğu çalıştırmayı unutmayın:
 `php artisan queue:work`.

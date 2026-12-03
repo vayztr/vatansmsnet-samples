@@ -127,4 +127,45 @@ class VatanSmsTest extends TestCase
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/bulk/wp/nton')
             && str_contains($r['messages'][0]['message'], 'SP-1'));
     }
+
+    public function test_sms_report_and_summary(): void
+    {
+        Http::fake([
+            'api.vatansms.net/api/v1/report/detail' => Http::response(['code' => 200, 'status' => 'success', 'data' => [
+                ['id' => 1, 'phone' => '905551234567', 'message' => 'x', 'status_description' => 'İletim başarılı.', 'result_time' => '', 'created_at' => ''],
+            ]]),
+            'api.vatansms.net/api/v1/report/single' => Http::response(['code' => 200, 'status' => 'success', 'data' => ['id' => 0]]),
+        ]);
+
+        $client = app(VatanSmsClient::class);
+        $this->assertSame('İletim başarılı.', $client->smsReport(16589)[0]['status_description']);
+        $this->assertNull($client->smsReportSummary(999)); // bulunamayan id -> boş özet -> null
+
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/report/detail')
+            && $r['api_key'] === 'test-key' && $r['report_id'] === 16589);
+    }
+
+    public function test_whatsapp_report_uses_header_and_query(): void
+    {
+        Http::fake(['*' => Http::response(['wp' => [['state' => 3]], 'wpTotalCount' => 1, 'sms' => null, 'smsTotalCount' => 0, 'status' => 200])]);
+
+        $rows = app(VatanSmsClient::class)->whatsAppReport('abc-uuid');
+
+        $this->assertSame(3, $rows[0]['state']);
+        Http::assertSent(fn (Request $r) => $r->method() === 'GET'
+            && str_contains($r->url(), '/reports?')
+            && str_contains($r->url(), 'source=1')
+            && str_contains($r->url(), 'report_id=abc-uuid')
+            && $r->hasHeader('X-Api-Key', 'test-key'));
+    }
+
+    public function test_blacklist_sends_phone_with_country_code(): void
+    {
+        Http::fake(['*' => Http::response(['code' => 200, 'status' => 'success', 'data' => 'ok'])]);
+
+        app(VatanSmsClient::class)->addToBlacklist('0555 123 45 67');
+
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/api/v1/add/blacklist')
+            && $r['phone'] === '+905551234567');
+    }
 }

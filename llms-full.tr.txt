@@ -148,6 +148,86 @@ Alanlar: `main_phone` = hesabın WhatsApp numarası (`+` olmadan, ör. `90532111
   DİKKAT: `chat` alanına sohbet anahtarı DEĞİL, müşterinin numarası (`with`) yazılır. Yanlış değerde de 200 döner ama hiçbir şey değişmez.
 - Yanıt vermek için `POST /bulk/wp/nton` kullan: `reg_id` = sohbetin `regid` değeri, `target` = `"+" + with` (+90 ekleme; yabancı numara olabilir).
 
+### Raporlar ve bakiye
+
+Hangi kimlik hangi uçla sorgulanır:
+
+| Gönderim | Yanıttaki kimlik | Rapor ucu |
+|---|---|---|
+| SMS (`/api/v1/otp`, `1toN`, `NtoN`) | `id` (sayı) | `POST /api/v1/report/detail` (numara bazında), `POST /api/v1/report/single` (özet) |
+| WhatsApp `/bulk/wp/nton` | `reports[].reportId` (uuid, mesaj başına bir tane) | `GET /reports?source=1&report_id=<uuid>` |
+| WhatsApp `/bulk/wp` | `data.report_id` (uuid) | `GET /reports?source=1&report_id=<uuid>` |
+
+SMS rapor uçlarında `api_key` gövdede gönderilir ve bu uçlar YALNIZCA ana hesabın anahtarıyla çalışır (alt kullanıcı anahtarı → `record not found`).
+
+#### POST /api/v1/report/detail: SMS'in numara bazında sonucu
+İstek `{"api_key":"...","report_id":14528263}` →
+`{"code":200,"status":"success","data":[{"id":912345,"phone":"905551234567","message":"...","status_description":"İletim başarılı.","result_time":"2026-12-03 13:06:30","created_at":"2026-12-03 13:06:15"}]}`
+- `status_description`: `"İletim başarılı."` | `"İletim başarısız. Gönderim zaman aşımına uğradı."` | `""` (henüz kesinleşmedi). Bu uçta sayısal durum yoktur.
+- Numara bazındaki kayıtlar gönderimden birkaç saniye sonra oluşur; hemen sorgulanırsa `data` `null` olabilir → biraz sonra tekrar deneyin.
+- `page` göndermeyin; tüm numaralar tek yanıtta gelir.
+- Dönen tarihler Türkiye saatiyle, `YYYY-MM-DD HH:mm:ss`.
+
+#### POST /api/v1/report/single: SMS gönderim özeti
+İstek `{"api_key":"...","report_id":14528263}` → `data`: `{"id","message","sender","credit_before","count","success","fail","created_at","completed_at"}`.
+Bulunamayan id hata DÖNMEZ: 200 ve `data.id == 0` döner → `data.id != 0` kontrol edin.
+
+#### POST /api/v1/report/between: tarih aralığındaki SMS gönderimleri
+İstek `{"api_key":"...","start_date":"2026-11-30 21:00:00","end_date":"2026-12-03 20:59:59"}` (ikisi de zorunlu).
+- Girdi tarihleri: yalnızca `YYYY-MM-DD HH:mm:ss`, **UTC** olarak yorumlanır (Türkiye saati eksi 3 saat).
+- Yanıttaki `created_at` / `completed_at` **Türkiye saatiyle** döner.
+- `data` öğeleri report/single ile aynı alanlara sahiptir; panelden yapılan gönderimler de gelir; yoksa `null`.
+
+#### GET /reports?source=1&report_id=<uuid>: WhatsApp'ın numara bazında sonucu
+Yanıt `data` alanına SARILI DEĞİLDİR: `{"wp":[{"ID":7781,"report_id":"...","phone":"5551234567","country_code":"90","content":"...","state":1,"is_read":false,"send_date_from_core":"2026-12-03T12:41:10+03:00"}],"wpTotalCount":1,"sms":null,"smsTotalCount":0,"status":200}`
+- `state`: 1 başarılı | 2 başarısız | 3 numara WhatsApp kullanmıyor | 4 beklemede | 5 duraklatıldı. Kesin durumlar: 1, 2, 3.
+  `3` tüm rapor uçlarında "WhatsApp kullanmıyor" demektir ("beklemede" 4'tür).
+- 2 ve 3 durumundaki mesajların WhatsApp kredisi otomatik iade edilir.
+- "Okundu" bir durum değildir: `is_read` alanıdır, sonradan true olabilir.
+- `source=1` WhatsApp, `source=0` SMS (gönderilmezse SMS). Sayfalama `page`, `count` (varsayılan 10).
+
+#### GET /reports/multi?source=1&page=1&count=10: WhatsApp gönderimleri (kampanyalar), en yeni önce
+Öğeler: `report_id, campaign_name, total_count, success, fail, send_time, state` (kampanya `state` 1 = tamamlandı, 4 beklemede, 5 duraklatıldı).
+Bu uç `report_id` ile süzme YAPMAZ; belirli bir gönderim için `/reports?source=1&report_id=` kullanın.
+
+#### Bakiye
+- SMS kredisi: `POST /api/v1/user/information` (gövdede `api_key`) → `data.credit`.
+- SMS + WhatsApp kredisi: `GET /user/detail` (`X-Api-Key`) → `data.sms_credit`, `data.wp_credit`. Kişisel hesap bilgilerini de döndürür; yalnızca ihtiyacınızı kullanın, loglamayın.
+
+#### Teslim takibi
+SMS ve WhatsApp için teslim raporu webhook'u YOKTUR; rapor uçlarını sorgulayın:
+gönderim kimliğini saklayın, sonuçlanmamış kayıtları arka plan işinde (ör. dakikada bir) sorgulayın, kesin duruma gelince bırakın.
+
+### WhatsApp → SMS yedekli gönderim
+1. `POST /bulk/wp/nton` ile gönderin, her mesajın `reportId`'sini saklayın.
+2. `state` ∈ {1,2,3} olana kadar `GET /reports?source=1&report_id=` sorgulayın.
+3. Durum 2 veya 3 ise aynı metni `POST /api/v1/NtoN` ile gönderin.
+4. Süre dolduğunda hâlâ bekleyen (4/5) mesajlar için SMS GÖNDERMEYİN; sonradan iletilebilirler ve kişiye iki kez ulaşır.
+
+### Kara liste (SMS)
+
+Kara listedeki numaralara gönderim yapılmaz. Liste API anahtarının ait olduğu kullanıcıya aittir (alt kullanıcıların listeleri ayrıdır).
+
+- `POST /api/v1/add/blacklist` `{"api_key":"...","phone":"+905551234567"}` → `{"code":200,"status":"success","data":"Girdiğiniz telefon numarası(+905551234567) başarıyla kara listenize eklendi."}`
+  - Çağrı başına tek numara; ülke kodu ZORUNLU (`+90...` veya `90...`; `0555...` → `veri/veriler bulunamadı`).
+  - Zaten listedeyse → `bu numara ile kayıtlı kayıt zaten bulunmaktadır`.
+- `POST /api/v1/blacklists` `{"api_key":"..."}` → `data`: `[{"id","phone":5551234567,"country_code":"90","created_at","updated_at","added_type","user_id",...}]`
+  - `phone` ülke kodu olmadan SAYI olarak gelir; `"+" + country_code + phone` ile birleştirin. En fazla 10.000 kayıt, sayfalama yok.
+- `POST /api/v1/delete/blacklist` `{"api_key":"...","phone":"+905551234567"}`: `+` atılır, ülke kodu + numara birebir eşleşmelidir.
+  Bulunamazsa → `veri/veriler bulunamadı`.
+
+### WhatsApp cihaz bağlama (kendi paneli olan firmalar için)
+
+- `POST /wp/login/code` `{"phone":"+905551234567"}` (ülke kodu zorunlu) → `{"status":200,"data":{"code":"<eşleştirme kodu>","regId":"<reg id>"}}` (alan adı `regId`).
+  Kullanıcı kodu telefonda girer: WhatsApp > Bağlı cihazlar > Cihaz bağla > "Bunun yerine telefon numarasıyla bağla".
+  Cihaz hakkı doluysa → `maksimum cihaz sayısına ulaşıldı, ...`.
+- `POST /wp/device/check` `{"reg_id":"<regId>","phone":"+905551234567"}` → `{"status":200,"data":{"is_connect":true|false,"message":"...","data":{...cihaz...}}}`.
+  `data.is_connect == true` olana kadar birkaç saniyede bir sorgulayın. Eşleşme ve cihazın hesaba kaydı YALNIZCA bu uç `is_connect: true` gördüğünde gerçekleşir; çağrılmazsa cihaz `/wp/device` listesinde görünmez.
+- `GET /wp/device`: liste (yukarıya bakın).
+- `POST /wp/logout/:reg_id` → `{"status":200,"data":{"message":"...","is_loged":true}}` (`is_loged: true` = bağlantı sonlandırıldı). Cihazı ayırmak için bunu kullanın.
+  `DELETE /wp/delete/:reg_id` yalnızca kaydı siler, telefondaki WhatsApp bağlantısını SONLANDIRMAZ.
+- Gelen mesajların alınması için "Gelen Mesajlar" paketi cihaz BAĞLANMADAN ÖNCE aktif olmalıdır.
+
 ## 6. Sık yapılan hatalar
 
 | Belirti | Sebep / Çözüm |
@@ -166,6 +246,13 @@ Alanlar: `main_phone` = hesabın WhatsApp numarası (`+` olmadan, ör. `90532111
 | Gelen mesaj listesi hep boş | Gelen Mesajlar paketi yok veya cihaz paketten önce bağlanmış |
 | readchat 200 ama okunmadı | `chat` alanına `with` yazılmalı |
 | 401 E-imza mesajı | 1 Nisan 2026 sonrası hesapta e-imza bağlanmamış |
+| SMS raporunda `data` gönderimden hemen sonra null | Numara kayıtları birkaç saniye sonra oluşur; tekrar deneyin |
+| SMS rapor uçları `record not found` | Yalnızca ana hesap anahtarı kabul edilir |
+| `report/between` gönderimleri getirmiyor | Girdi tarihleri UTC'dir; dönen tarihler Türkiye saatidir |
+| WhatsApp mesajı `state: 4`'te kalıyor | Henüz kesinleşmedi; sorgulamaya devam edin |
+| Cihaz silindi ama telefonda bağlı | `DELETE /wp/delete/:reg_id` değil `POST /wp/logout/:reg_id` kullanın |
+| Kod girildi ama cihaz listede yok | `is_connect: true` olana kadar `POST /wp/device/check` çağırın |
+| Kara listeye ekleme → `veri/veriler bulunamadı` | Numarayı ülke koduyla gönderin |
 
 ## 7. Önerilen istemci yapısı
 

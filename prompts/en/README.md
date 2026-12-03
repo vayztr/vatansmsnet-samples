@@ -17,6 +17,7 @@ your project and mention the file name in the prompt.
 | [otp-integration.md](otp-integration.md) | SMS verification codes for sign-up, login (2FA), password reset |
 | [notifications.md](notifications.md) | Order, shipping, appointment notifications (WhatsApp / SMS, scheduled, cancellation) |
 | [whatsapp-inbox.md](whatsapp-inbox.md) | Show and answer incoming WhatsApp messages in your own CRM / support screen |
+| [delivery-reports.md](delivery-reports.md) | Track delivery reports in your own system and WhatsApp → SMS fallback |
 | [review-integration.md](review-integration.md) | Review an existing VatanSMS integration for mistakes |
 
 > Test the generated code with your own test number before going live.

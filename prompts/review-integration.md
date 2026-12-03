@@ -25,5 +25,7 @@ sorun varsa ilgili satırı göster ve düzeltilmiş kodu ver. Referansta olmaya
 11. Gönderimler kullanıcı isteğini bloklamadan (kuyrukta) mı yapılıyor? Zaman aşımı tanımlı mı?
     Kalıcı hatalarda gereksiz yeniden deneme var mı?
 12. OTP: kod güvenli rastgele mi üretiliyor, hash'li ve kısa ömürlü mü saklanıyor, deneme ve tekrar gönderim sınırı var mı?
+13. Raporlar: WhatsApp `state` değerleri doğru mu yorumlanıyor (3 = WhatsApp kullanmıyor, 4 = beklemede)?
+    `report/between` tarihleri UTC olarak mı gönderiliyor? Bekleyen WhatsApp mesajları için erken SMS gönderimi var mı?
 
 Sonunda en kritik 3 sorunu öncelik sırasıyla özetle.

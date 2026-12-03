@@ -13,6 +13,7 @@ To have an AI assistant build a VatanSMS integration, give it the single-file fu
 - [Authentication](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/authentication.md): where the key goes for SMS vs WhatsApp, e-signature requirement
 - [Number and date formats](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/formats.md): phone, send_time / send_date, message type, İYS, opt-out link
 - [Responses and errors](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/errors.md): response bodies and how to read error messages
+- [Reports and status codes](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/status-codes.md): which id is queried where, SMS/WhatsApp states, balance
 
 ## Sample code
 
@@ -27,8 +28,9 @@ To have an AI assistant build a VatanSMS integration, give it the single-file fu
 - [OTP integration](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/otp-integration.md)
 - [Order / appointment notifications](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/notifications.md)
 - [Incoming WhatsApp messages](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/whatsapp-inbox.md)
+- [Delivery reports and WhatsApp → SMS fallback](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/delivery-reports.md)
 - [Review an existing integration](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/review-integration.md)
 
 ## Optional
 
-- [API documentation](https://docs.vatansms.net/): endpoints without samples in this repo (reports, blacklist, sub-users)
+- [API documentation](https://docs.vatansms.net/): endpoints without samples in this repo (e.g. sub-users)

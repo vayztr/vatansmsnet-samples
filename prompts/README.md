@@ -19,6 +19,7 @@ dosyasını projenize kopyalayıp istemde dosya adını belirtmeniz yeterlidir.
 | [otp-integration.md](otp-integration.md) | Üyelik, giriş (2FA), şifre sıfırlama için SMS doğrulama kodu |
 | [notifications.md](notifications.md) | Sipariş, kargo, randevu bildirimleri (WhatsApp / SMS, ileri tarihli, iptal) |
 | [whatsapp-inbox.md](whatsapp-inbox.md) | Gelen WhatsApp mesajlarını kendi CRM / destek ekranınızda göstermek ve yanıtlamak |
+| [delivery-reports.md](delivery-reports.md) | Teslim raporlarını kendi sisteminize işlemek ve WhatsApp → SMS yedekli gönderim |
 | [review-integration.md](review-integration.md) | Mevcut VatanSMS entegrasyonunuzu hatalara karşı gözden geçirtmek |
 
 İstemlerin İngilizce sürümleri: [`prompts/en/`](en/)

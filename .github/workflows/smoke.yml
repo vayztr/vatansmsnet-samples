@@ -4,6 +4,7 @@ name: Smoke (canlı API)
 # Yalnızca gönderim yapmayan senaryolar çalışır:
 #   00 - kurulum kontrolü (salt okunur)
 #   02b - SMS'i ileri tarihe planlar ve hemen iptal eder (kredi iade edilir, mesaj gönderilmez)
+#   05 - raporlar ve bakiye (salt okunur)
 #
 # Gerekli repo secret'ları (Settings > Secrets and variables > Actions):
 #   VATANSMS_API_KEY  - test hesabının API anahtarı
@@ -57,25 +58,29 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Run 00 and 02b
+      - name: Run 00, 02b and 05
         run: |
           set -euo pipefail
           case "${{ matrix.lang }}" in
             node)
               cd node
               node 00-check-setup.js
-              node 02b-sms-appointment-reminder.js ;;
+              node 02b-sms-appointment-reminder.js
+              node 05-reports-and-balance.js ;;
             python)
               cd python
               pip install -q -r requirements.txt
               python 00_check_setup.py
-              python 02b_sms_appointment_reminder.py ;;
+              python 02b_sms_appointment_reminder.py
+              python 05_reports_and_balance.py ;;
             php)
               cd php
               php 00-check-setup.php
-              php 02b-sms-appointment-reminder.php ;;
+              php 02b-sms-appointment-reminder.php
+              php 05-reports-and-balance.php ;;
             csharp)
               cd csharp
               dotnet run -- 00-check-setup
-              dotnet run -- 02b-sms-appointment-reminder ;;
+              dotnet run -- 02b-sms-appointment-reminder
+              dotnet run -- 05-reports-and-balance ;;
           esac

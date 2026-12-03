@@ -98,6 +98,57 @@ class VatanSmsClient
         return $this->smsPost('/api/v1/senders', [])['data'] ?? [];
     }
 
+    /**
+     * SMS gönderiminin numara bazında sonucu. $id: gönderim yanıtındaki "id".
+     * status_description: "İletim başarılı." | "İletim başarısız. ..." | "" (sonuç henüz kesinleşmedi)
+     *
+     * @return array<int, array{id: int, phone: string, message: string, status_description: string, result_time: string, created_at: string}>
+     */
+    public function smsReport(int $id): array
+    {
+        return $this->smsPost('/api/v1/report/detail', ['report_id' => $id])['data'] ?? [];
+    }
+
+    /** SMS gönderim özeti (count, success, fail ...). Bulunamazsa null. */
+    public function smsReportSummary(int $id): ?array
+    {
+        $data = $this->smsPost('/api/v1/report/single', ['report_id' => $id])['data'] ?? [];
+
+        return ($data['id'] ?? 0) !== 0 ? $data : null; // bulunamayan id için boş özet döner
+    }
+
+    /** SMS kredisi. */
+    public function smsCredit(): int
+    {
+        return (int) ($this->smsPost('/api/v1/user/information', [])['data']['credit'] ?? 0);
+    }
+
+    // ------------------------------------------------------------ Kara liste
+
+    /** Numarayı kara listeye ekler (ülke koduyla gönderilir). */
+    public function addToBlacklist(string $phone): void
+    {
+        $this->smsPost('/api/v1/add/blacklist', ['phone' => Format::phone($phone)]);
+    }
+
+    /** Numarayı kara listeden çıkarır. */
+    public function removeFromBlacklist(string $phone): void
+    {
+        $this->smsPost('/api/v1/delete/blacklist', ['phone' => Format::phone($phone)]);
+    }
+
+    /**
+     * Kara listedeki numaralar, "+905551234567" biçiminde.
+     *
+     * @return string[]
+     */
+    public function blacklist(): array
+    {
+        $entries = $this->smsPost('/api/v1/blacklists', [])['data'] ?? [];
+
+        return array_map(fn ($e) => '+'.$e['country_code'].$e['phone'], $entries);
+    }
+
     // ------------------------------------------------------------- WhatsApp
 
     /**
@@ -116,6 +167,23 @@ class VatanSmsClient
             'messages' => $messages,
             'send_date' => $sendAt ? Format::wpSendDate($sendAt) : null,
         ])));
+    }
+
+    /**
+     * WhatsApp gönderiminin numara bazında sonucu. $reportId: sendWhatsApp yanıtındaki reports[].reportId.
+     * state: 1 Başarılı, 2 Başarısız, 3 WhatsApp kullanmıyor, 4 Beklemede, 5 Duraklatıldı
+     */
+    public function whatsAppReport(string $reportId): array
+    {
+        $body = $this->decode($this->wp()->get('/reports', ['source' => 1, 'report_id' => $reportId, 'page' => 1, 'count' => 100]));
+
+        return $body['wp'] ?? [];
+    }
+
+    /** WhatsApp kredisi. */
+    public function whatsAppCredit(): int
+    {
+        return (int) ($this->decode($this->wp()->get('/user/detail'))['data']['wp_credit'] ?? 0);
     }
 
     /** Bağlı WhatsApp cihazları (registration_id = reg_id). */
