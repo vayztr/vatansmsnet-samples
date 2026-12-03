@@ -2,7 +2,9 @@
   "name": "vatansmsnet-samples-node",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "check-setup": "node 00-check-setup.js",
     "otp": "node 01-otp.js",
@@ -15,6 +17,12 @@
     "fallback": "node 06-whatsapp-sms-fallback.js",
     "device": "node 07-whatsapp-device.js",
     "blacklist": "node 08-blacklist.js",
-    "subusers": "node 09-subusers.js"
+    "subusers": "node 09-subusers.js",
+    "wabusiness-template": "node 10-wabusiness-template.js",
+    "wabusiness-message": "node 11-wabusiness-message.js",
+    "webchat": "node 12-webchat.js",
+    "instagram": "node 13-instagram.js",
+    "flow": "node 14-flow-api.js",
+    "webhook-receiver": "node 15-webhook-receiver.js"
   }
 }

@@ -9,8 +9,9 @@ yapılan hata budur.
 
 | API | Uçlar | Anahtar nerede? |
 |---|---|---|
-| **SMS** | `/api/v1/*` (otp, 1toN, NtoN, senders, cancel/future-sms …) | İstek gövdesinde `api_key` alanı |
-| **WhatsApp** | `/bulk/*`, `/wp/*`, `/whatsapp/*`, `/reports*` … | `X-Api-Key` header'ı |
+| **SMS** | `/api/v1/*` (otp, 1toN, NtoN, senders, cancel/future-sms, report/*, user/information, kara liste …) | İstek gövdesinde `api_key` alanı |
+| **WhatsApp ve diğerleri** | `/bulk/*`, `/wp/*`, `/whatsapp/*`, `/reports*`, `/user/detail`, `/subuser*` | `X-Api-Key` header'ı |
+| **WhatsApp Business, Web Chat, Instagram, Flow** | `/api/v1/wabusiness/*`, `/api/v1/webchat/*`, `/api/v1/instagram/*`, `/flow/*` ve webhook yönetimi | `X-Api-Key` header'ı (bu uçlar `/api/v1/` altında olsa da header kullanır) |
 
 ## SMS
 
@@ -51,7 +52,8 @@ Content-Type: application/json
 
 ## SMS API için e-imza ön koşulu
 
-**1 Nisan 2026 ve sonrasında** açılan hesaplarda `/api/v1/*` uçlarını kullanabilmek için hesaba
+**1 Nisan 2026 ve sonrasında** açılan hesaplarda SMS gönderim uçlarını (`/api/v1/otp`, `1toN`, `NtoN`,
+`cancel/future-sms`) kullanabilmek için hesaba
 geçerli bir **e-imza** veya **mobil imza** cihazının daha önce bir kez bağlanmış olması gerekir.
 Bu koşul sağlanmazsa istek şu yanıtla döner:
 

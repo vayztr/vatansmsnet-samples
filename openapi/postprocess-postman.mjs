@@ -12,7 +12,8 @@ const collection = JSON.parse(readFileSync(input, 'utf8'));
 collection.info.description =
   'VatanSMS.Net SMS ve WhatsApp API koleksiyonu.\n\n' +
   'Kullanmadan önce koleksiyon değişkenlerini doldurun: apiKey (Panel > Sistem > Api Entegrasyonu), ' +
-  'sender (onaylı SMS başlığınız), regId (WhatsApp cihazınızın reg_id değeri; "Bağlı WhatsApp cihazları" isteğiyle bulabilirsiniz).\n\n' +
+  'sender (onaylı SMS başlığınız), regId (WhatsApp cihazınızın reg_id değeri; "Bağlı WhatsApp cihazları" isteğiyle bulabilirsiniz), ' +
+  'testPhone / waTestPhone (deneme numarası), WhatsApp Business için wabaPhoneNumberId ve wabaTemplateId.\n\n' +
   'SMS uçlarında anahtar gövdede api_key alanında, diğer uçlarda X-Api-Key header\'ında gönderilir.\n\n' +
   'Örnekler ve dokümantasyon: https://github.com/vayztr/vatansmsnet-samples';
 
@@ -23,6 +24,9 @@ collection.variable = [
   { key: 'regId', value: '', description: 'WhatsApp cihazının reg_id değeri' },
   { key: 'whatsappReportId', value: '', description: 'WhatsApp gönderim yanıtındaki reportId / report_id' },
   { key: 'testPhone', value: '', description: 'Deneme gönderimlerinin gideceği numara, ülke koduyla: +905XXXXXXXXX' },
+  { key: 'waTestPhone', value: '', description: 'WhatsApp Business deneme numarası, ülke koduyla ve + olmadan: 905XXXXXXXXX' },
+  { key: 'wabaPhoneNumberId', value: '', description: 'WhatsApp Business > Numaralarım sayfasındaki Phone Number ID' },
+  { key: 'wabaTemplateId', value: '', description: 'Onaylı WhatsApp Business şablonunun Meta kimliği' },
 ];
 
 // Örnek numaralar gerçek bir hat olabilir; çalıştırılabilir isteklerde değişkene bağlanır.
@@ -37,6 +41,11 @@ function fixBody(raw) {
       delete obj.send_date;
       if (obj.sender === 'BASLIK') obj.sender = '{{sender}}';
       if (obj.reg_id === '1234567890') obj.reg_id = '{{regId}}';
+      if (obj.template_id === '1234567890') obj.template_id = '{{wabaTemplateId}}';
+      for (const k of ['business_device_id', 'phone_number_id']) {
+        if (obj[k] === '123456789012345') obj[k] = '{{wabaPhoneNumberId}}';
+      }
+      if (obj.to === '905551234567') obj.to = '{{waTestPhone}}';
       for (const [k, v] of Object.entries(obj)) {
         if (typeof v === 'string' && EXAMPLE_PHONES.has(v)) obj[k] = '{{testPhone}}';
         if (Array.isArray(v)) obj[k] = v.map((x) => (typeof x === 'string' && EXAMPLE_PHONES.has(x) ? '{{testPhone}}' : x));

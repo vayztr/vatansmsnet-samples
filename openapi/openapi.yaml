@@ -4,15 +4,17 @@ info:
   version: 1.0.0
   summary: VatanSMS.Net SMS ve WhatsApp API'si
   description: |
-    VatanSMS.Net SMS ve WhatsApp gönderimi, raporlama, kara liste, WhatsApp cihaz ve alt kullanıcı yönetimi.
+    VatanSMS.Net SMS ve WhatsApp gönderimi, raporlama, kara liste, WhatsApp cihaz ve alt kullanıcı yönetimi;
+    WhatsApp Business, Web Chat, Instagram DM ve Flow (chatbot) API'leri.
 
     ## Kimlik doğrulama
     Aynı API anahtarı iki farklı yerde gönderilir:
 
     | Uç grubu | Anahtar |
     |---|---|
-    | SMS (`/api/v1/*`) | JSON gövdede `api_key` alanı. Header tek başına yeterli değildir. |
+    | SMS (`/api/v1/otp`, `1toN`, `NtoN`, `senders`, `report/*`, `user/information`, kara liste …) | JSON gövdede `api_key` alanı. Header tek başına yeterli değildir. |
     | WhatsApp, raporlar, alt kullanıcı (`/bulk/*`, `/wp/*`, `/whatsapp/*`, `/reports*`, `/user/detail`, `/subuser*`) | `X-Api-Key` header'ı |
+    | WhatsApp Business, Web Chat, Instagram, Flow (`/api/v1/wabusiness/*`, `/api/v1/webchat/*`, `/api/v1/instagram/*`, `/flow/*`) | `X-Api-Key` header'ı |
 
     API anahtarı: Panel > Sistem > Api Entegrasyonu.
 
@@ -44,6 +46,16 @@ tags:
     description: Gelen mesajlar, sohbetler ve medya (`X-Api-Key`). Hesapta aktif Gelen Mesajlar paketi gerekir.
   - name: Alt Kullanıcı
     description: Bayi / şube hesapları (`X-Api-Key`, alanlar JSON gövdede)
+  - name: WhatsApp Business
+    description: Resmi WhatsApp API'si; şablon ve serbest mesaj (`X-Api-Key`)
+  - name: Web Chat
+    description: Site sohbet penceresi (`X-Api-Key`, Web Chat lisansı)
+  - name: Instagram DM
+    description: Instagram mesajları (`X-Api-Key`, Instagram lisansı)
+  - name: Flow API
+    description: Chatbot API kanalı (`X-Api-Key`, Flow paketi)
+  - name: Webhook Yönetimi
+    description: WhatsApp Business, Web Chat ve Instagram webhook kayıtları (`X-Api-Key`)
 
 paths:
   # ------------------------------------------------------------------ SMS
@@ -1001,6 +1013,774 @@ paths:
         '400': { $ref: '#/components/responses/WrappedError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  # ---------------------------------------------------- WhatsApp Business
+  /api/v1/wabusiness/template/send:
+    post:
+      tags: [WhatsApp Business]
+      operationId: sendWaBusinessTemplate
+      summary: Onaylı şablonla gönderim (kampanya)
+      description: |
+        Her alıcıya kendi değişkenleriyle onaylı şablon gönderir; 24 saat penceresi dışında da çalışır.
+        `params.body` değerleri şablondaki `{{1}}, {{2}} …` sırasıyla doldurur. `requests_per_minute` veya `complete_in_seconds` zorunludur.
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [business_device_id, template_id, campaign_name, recipients]
+              properties:
+                business_device_id: { type: string, description: 'Phone Number ID (Panel > WhatsApp Business > Numaralarım)', example: '123456789012345' }
+                template_id: { type: string, description: Onaylı şablonun Meta kimliği, example: '1234567890' }
+                campaign_name: { type: string, example: Kargo bildirimi }
+                requests_per_minute: { type: number, example: 60 }
+                complete_in_seconds: { type: integer }
+                image_url: { type: string, description: Medyalı başlık için görsel }
+                video_url: { type: string }
+                document_url: { type: string }
+                send_date: { type: string, format: date-time, example: '2026-12-20T10:00:00+03:00' }
+                recipients:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [to]
+                    properties:
+                      to: { $ref: '#/components/schemas/WaNumber' }
+                      params:
+                        type: object
+                        properties:
+                          header: { type: array, items: { $ref: '#/components/schemas/TemplateParam' } }
+                          body:
+                            type: array
+                            items: { $ref: '#/components/schemas/TemplateParam' }
+                            example: [{ value: Ayşe }, { value: SP-10023 }]
+                          buttons:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                sub_type: { type: string, enum: [url, quick_reply] }
+                                index: { type: integer }
+                                value: { type: string }
+      responses:
+        '200':
+          description: Kampanya oluşturuldu. Kara listedeki numaralar atlanır ve `warnings` olarak döner.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/V1Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          campaign_id: { type: integer, example: 42 }
+                          campaign_name: { type: string }
+                          recipient_count: { type: integer }
+                          queued_count: { type: integer }
+                          status: { type: string, example: QUEUED }
+                          created_at: { type: string, format: date-time }
+                      warnings:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            to: { type: string }
+                            code: { type: string, example: BLACKLISTED_RECIPIENT }
+                            message: { type: string }
+        '400': { $ref: '#/components/responses/V1Error' }
+        '404': { $ref: '#/components/responses/V1Error' }
+        '422': { $ref: '#/components/responses/V1Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/wabusiness/message/send:
+    post:
+      tags: [WhatsApp Business]
+      operationId: sendWaBusinessMessage
+      summary: Serbest mesaj (24 saat penceresi içinde)
+      description: |
+        Müşterinin son mesajından itibaren 24 saat içinde şablonsuz mesaj. Pencere istek anında kontrol edilmez;
+        pencere dışındaki mesaj için WhatsApp sonradan `message.status` `failed` (`error_code: 131047`) bildirir.
+        `message_type`: 1 metin, 2 görsel, 4 belge, 7 video, 9 konum, 10 butonlu/listeli.
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_number_id, to, message_type, payload]
+              properties:
+                phone_number_id: { type: string, description: Phone Number ID, example: '123456789012345' }
+                to: { $ref: '#/components/schemas/WaNumber' }
+                message_type: { type: integer, enum: [1, 2, 4, 7, 9, 10], example: 1 }
+                payload:
+                  type: object
+                  description: message_type'a uygun alan doldurulur
+                  properties:
+                    text_message: { type: object, properties: { message: { type: string } } }
+                    image_message: { type: object, properties: { url: { type: string }, caption: { type: string } } }
+                    video_message: { type: object, properties: { url: { type: string }, caption: { type: string } } }
+                    document_message: { type: object, properties: { url: { type: string }, filename: { type: string }, caption: { type: string } } }
+                    location_message: { type: object, properties: { latitude: { type: number }, longitude: { type: number }, name: { type: string }, address: { type: string } } }
+                    interactive_buttons_message:
+                      type: object
+                      properties:
+                        body_text: { type: string }
+                        header_text: { type: string }
+                        footer_text: { type: string }
+                        buttons: { type: array, maxItems: 3, items: { type: object, properties: { id: { type: string }, title: { type: string } } } }
+                  example: { text_message: { message: 'Merhaba, talebiniz alındı.' } }
+      responses:
+        '200':
+          description: Gönderildi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data: { type: object, properties: { message_id: { type: string, example: wamid.HBgM } } }
+        '400':
+          description: '`Geçersiz WhatsApp numarası, alan_kodu+telefon_numarası formatında olmalıdır: örn 905301234567` vb.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/WrappedErrorBody' } } }
+        '403':
+          description: Alıcı gelen mesajlarda engellenmiş
+          content: { application/json: { schema: { $ref: '#/components/schemas/WrappedErrorBody' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/wabusiness/template:
+    post:
+      tags: [WhatsApp Business]
+      operationId: createWaBusinessTemplate
+      summary: Şablon oluştur (Meta onayına gönderilir)
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [business_device_id, template]
+              properties:
+                business_device_id: { type: string, description: Phone Number ID }
+                template:
+                  type: object
+                  properties:
+                    name: { type: string, example: kargo_bildirimi }
+                    category: { type: string, enum: [MARKETING, UTILITY, AUTHENTICATION] }
+                    language: { type: string, example: tr }
+                    parameter_format: { type: string, enum: [POSITIONAL, NAMED] }
+                    components:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          type: { type: string, enum: [HEADER, BODY, FOOTER, BUTTONS] }
+                          format: { type: string, enum: [TEXT, IMAGE, VIDEO, DOCUMENT, LOCATION] }
+                          text: { type: string }
+                          buttons: { type: array, items: { type: object } }
+                          example: { type: object }
+      responses:
+        '200':
+          description: Oluşturuldu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/V1Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          template_id: { type: string }
+                          template_name: { type: string }
+                          language: { type: string }
+                          category: { type: string }
+                          approval_status: { type: string, example: PENDING }
+        '409': { $ref: '#/components/responses/V1Error' }
+        '422': { $ref: '#/components/responses/V1Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/wabusiness/campaigns:
+    get:
+      tags: [WhatsApp Business]
+      operationId: listWaBusinessCampaigns
+      summary: Kampanyalar
+      description: '`campaign_status`: 1 planlandı, 2 gönderiliyor, 3 duraklatıldı, 4 tamamlandı.'
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: count, in: query, schema: { type: integer, default: 10 } }
+        - { name: cursor, in: query, schema: { type: integer }, description: Önceki yanıttaki next_cursor }
+      responses:
+        '200':
+          description: Kampanyalar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      campaigns: { type: array, items: { type: object } }
+                      next_cursor: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/wabusiness/campaigns/{id}/reports:
+    get:
+      tags: [WhatsApp Business]
+      operationId: listWaBusinessCampaignReports
+      summary: Kampanyanın alıcı bazında raporu
+      description: '`status`: 1 bekliyor, 2 gönderildi, 3 başarısız, 4 iletildi, 5 okundu, 6 kuyrukta.'
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: count, in: query, schema: { type: integer, default: 10 }, example: 50 }
+        - { name: cursor, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Rapor
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      reports:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            report_id: { type: string, description: wamid }
+                            to: { type: string }
+                            status: { type: integer, enum: [1, 2, 3, 4, 5, 6] }
+                            error: { type: string }
+                      next_cursor: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wabusiness/webhooks:
+    get:
+      tags: [Webhook Yönetimi]
+      operationId: listWaBusinessWebhooks
+      summary: WhatsApp Business webhook'ları
+      security: [{ XApiKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/WebhookList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Webhook Yönetimi]
+      operationId: createWaBusinessWebhook
+      summary: WhatsApp Business webhook'u ekle
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/WebhookBody' }
+      responses:
+        '201': { $ref: '#/components/responses/WebhookOne' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /wabusiness/webhooks/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Webhook Yönetimi]
+      operationId: updateWaBusinessWebhook
+      summary: WhatsApp Business webhook'unu güncelle (tüm alanlar)
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/WebhookBody' }
+      responses:
+        '200': { $ref: '#/components/responses/WebhookOne' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Webhook Yönetimi]
+      operationId: deleteWaBusinessWebhook
+      summary: WhatsApp Business webhook'unu sil
+      security: [{ XApiKey: [] }]
+      responses:
+        '200': { description: Silindi }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # -------------------------------------------------------------- Web Chat
+  /api/v1/webchat/chats:
+    get:
+      tags: [Web Chat]
+      operationId: listWebChatChats
+      summary: Sohbetler
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: count, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: cursor, in: query, schema: { type: integer } }
+        - { name: widget_id, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Sohbetler
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/V1Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          chats:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id: { type: integer }
+                                widget_id: { type: integer }
+                                visitor_id: { type: string }
+                                visitor_name: { type: string }
+                                visitor_email: { type: string }
+                                visitor_phone: { type: string }
+                                unread_count: { type: integer }
+                                last_message_at: { type: [string, 'null'], format: date-time }
+                                created_at: { type: string, format: date-time }
+                          next_cursor: { type: [integer, 'null'] }
+        '403': { $ref: '#/components/responses/LicenseRequired' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/webchat/chats/{id}/messages:
+    get:
+      tags: [Web Chat]
+      operationId: listWebChatMessages
+      summary: Bir sohbetin mesajları
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: count, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: cursor, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Mesajlar
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/V1Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          messages:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id: { type: integer }
+                                chat_id: { type: integer }
+                                author: { type: string, enum: [visitor, bot, agent] }
+                                text: { type: string }
+                                selection_id: { type: string }
+                                created_at: { type: string, format: date-time }
+                          next_cursor: { type: [integer, 'null'] }
+        '404': { $ref: '#/components/responses/V1Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/webchat/message/send:
+    post:
+      tags: [Web Chat]
+      operationId: sendWebChatMessage
+      summary: Ziyaretçiye yanıt (yalnızca metin)
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chat_id, text]
+              properties:
+                chat_id: { type: integer, example: 12 }
+                text: { type: string, maxLength: 4096, example: 'Merhaba, size nasıl yardımcı olabilirim?' }
+      responses:
+        '200': { description: 'Gönderildi (message: "Message sent.")' }
+        '404': { $ref: '#/components/responses/V1Error' }
+        '422': { $ref: '#/components/responses/V1Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /webchat/webhooks:
+    get:
+      tags: [Webhook Yönetimi]
+      operationId: listWebChatWebhooks
+      summary: Web Chat webhook'ları
+      security: [{ XApiKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/WebhookList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Webhook Yönetimi]
+      operationId: createWebChatWebhook
+      summary: Web Chat webhook'u ekle
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/WebhookBody' }
+      responses:
+        '201': { $ref: '#/components/responses/WebhookOne' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /webchat/webhooks/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Webhook Yönetimi]
+      operationId: updateWebChatWebhook
+      summary: Web Chat webhook'unu güncelle (tüm alanlar)
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/WebhookBody' }
+      responses:
+        '200': { $ref: '#/components/responses/WebhookOne' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Webhook Yönetimi]
+      operationId: deleteWebChatWebhook
+      summary: Web Chat webhook'unu sil
+      security: [{ XApiKey: [] }]
+      responses:
+        '200': { description: Silindi }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ------------------------------------------------------------- Instagram
+  /api/v1/instagram/accounts:
+    get:
+      tags: [Instagram DM]
+      operationId: listInstagramAccounts
+      summary: Bağlı Instagram hesapları
+      security: [{ XApiKey: [] }]
+      responses:
+        '200':
+          description: Hesaplar
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/V1Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            username: { type: string }
+                            ig_user_id: { type: string }
+                            token_expired: { type: boolean }
+        '403': { $ref: '#/components/responses/LicenseRequired' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/instagram/chats:
+    get:
+      tags: [Instagram DM]
+      operationId: listInstagramChats
+      summary: Sohbetler
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: instagram_account_id, in: query, schema: { type: integer } }
+        - { name: count, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: cursor, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Sohbetler
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/V1Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          chats:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id: { type: integer }
+                                instagram_account_id: { type: integer }
+                                igsid: { type: string }
+                                username: { type: string }
+                                unread_count: { type: integer }
+                                last_message_at: { type: [string, 'null'], format: date-time }
+                          next_cursor: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/instagram/messages:
+    get:
+      tags: [Instagram DM]
+      operationId: listInstagramMessages
+      summary: Bir sohbetin mesajları
+      description: '`message_type`: 1 metin, 2 görsel, 3 video, 4 ses, 5 dosya, 6 paylaşım, 7 hikâye bahsetme, 8 hikâye yanıtı, 9 hızlı yanıt, 10 buton, 12 desteklenmeyen, 13 silinmiş.'
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: instagram_account_id, in: query, required: true, schema: { type: integer } }
+        - { name: igsid, in: query, required: true, schema: { type: string } }
+        - { name: count, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: cursor, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Mesajlar
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/V1Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          messages:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id: { type: integer }
+                                mid: { type: string }
+                                igsid: { type: string }
+                                sent_by_us: { type: boolean }
+                                message_type: { type: integer }
+                                text: { type: string }
+                                message_payload: { type: object }
+                                timestamp: { type: integer }
+                          next_cursor: { type: [integer, 'null'] }
+        '404': { $ref: '#/components/responses/V1Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/instagram/message/send:
+    post:
+      tags: [Instagram DM]
+      operationId: sendInstagramMessage
+      summary: Yanıt gönder (metin veya tek medya)
+      description: 'Kişinin son mesajından 24 saat geçtiyse 403 `MESSAGING_WINDOW_CLOSED`; Instagram reddederse 502 `SEND_FAILED`.'
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instagram_account_id, to]
+              properties:
+                instagram_account_id: { type: integer, example: 3 }
+                to: { type: string, description: Kişinin igsid değeri }
+                text: { type: string, maxLength: 4096, example: 'Merhaba, mesajınız için teşekkürler!' }
+                media_type: { type: string, enum: [image, video, audio, file] }
+                media_url: { type: string }
+      responses:
+        '200': { description: 'Gönderildi (message: "Message sent.")' }
+        '403': { $ref: '#/components/responses/V1Error' }
+        '404': { $ref: '#/components/responses/V1Error' }
+        '422': { $ref: '#/components/responses/V1Error' }
+        '502': { $ref: '#/components/responses/V1Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /instagram/webhooks:
+    get:
+      tags: [Webhook Yönetimi]
+      operationId: listInstagramWebhooks
+      summary: Instagram webhook'ları
+      security: [{ XApiKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/WebhookList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Webhook Yönetimi]
+      operationId: createInstagramWebhook
+      summary: Instagram webhook'u ekle
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/WebhookBody' }
+      responses:
+        '201': { $ref: '#/components/responses/WebhookOne' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /instagram/webhooks/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Webhook Yönetimi]
+      operationId: updateInstagramWebhook
+      summary: Instagram webhook'unu güncelle (tüm alanlar)
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/WebhookBody' }
+      responses:
+        '200': { $ref: '#/components/responses/WebhookOne' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Webhook Yönetimi]
+      operationId: deleteInstagramWebhook
+      summary: Instagram webhook'unu sil
+      security: [{ XApiKey: [] }]
+      responses:
+        '200': { description: Silindi }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ------------------------------------------------------------------ Flow
+  /flow/api/config:
+    get:
+      tags: [Flow API]
+      operationId: getFlowApiConfig
+      summary: API kanalı ayarı
+      security: [{ XApiKey: [] }]
+      responses:
+        '200':
+          description: Ayar (secret dönmez)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      configured: { type: boolean }
+                      callback_url: { type: string }
+                      is_active: { type: boolean }
+        '403': { $ref: '#/components/responses/LicenseRequired' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Flow API]
+      operationId: saveFlowApiConfig
+      summary: Callback adresini kaydet
+      description: '`callback_url` https ve herkese açık olmalı. İlk kayıtta (veya `rotate_secret: true`) `secret` yalnızca bir kez döner.'
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [callback_url]
+              properties:
+                callback_url: { type: string, example: 'https://ornek.com/webhooks/flow' }
+                is_active: { type: boolean, default: true }
+                rotate_secret: { type: boolean }
+      responses:
+        '200':
+          description: Kaydedildi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      configured: { type: boolean }
+                      callback_url: { type: string }
+                      is_active: { type: boolean }
+                      secret: { type: string, description: Yalnızca üretildiği istekte döner }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /flow/api/messages:
+    post:
+      tags: [Flow API]
+      operationId: postFlowApiMessage
+      summary: Kullanıcı mesajını flow'a ilet
+      description: '202 döner; bot cevabı callback_url adresine imzalı POST olarak gelir (bkz. webhooks > flowCallback).'
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact_id]
+              properties:
+                contact_id: { type: string, maxLength: 128, example: kullanici-42 }
+                text: { type: string, maxLength: 4096, example: Merhaba }
+                selection_id: { type: string, maxLength: 256 }
+                message_id: { type: string, maxLength: 128, description: Tekrar gönderimleri 10 dk boyunca tekilleştirir }
+                line: { type: string, maxLength: 64 }
+                variables: { type: object, additionalProperties: { type: string } }
+      responses:
+        '202':
+          description: Alındı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 202 }
+                  data: { type: object, properties: { accepted: { type: boolean }, duplicate: { type: boolean } } }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '409': { $ref: '#/components/responses/WrappedError' }
+        '429': { $ref: '#/components/responses/WrappedError' }
+        '503': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /flow/api/contacts/pause:
+    post:
+      tags: [Flow API]
+      operationId: pauseFlowContact
+      summary: Botu kişi için sustur (24 saat)
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/FlowContact' }
+      responses:
+        '200': { $ref: '#/components/responses/FlowContactState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /flow/api/contacts/resume:
+    post:
+      tags: [Flow API]
+      operationId: resumeFlowContact
+      summary: Botu kişi için yeniden aç
+      security: [{ XApiKey: [] }]
+      requestBody: { $ref: '#/components/requestBodies/FlowContact' }
+      responses:
+        '200': { $ref: '#/components/responses/FlowContactState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /flow/api/contacts/paused:
+    get:
+      tags: [Flow API]
+      operationId: getFlowPausedContacts
+      summary: Bot kişiler için susturulmuş mu
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: contact_id, in: query, required: true, schema: { type: string }, description: 'Virgülle ayrılmış, en fazla 100', example: 'kullanici-42,kullanici-43' }
+      responses:
+        '200':
+          description: Kişi → susturulmuş mu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data: { type: object, additionalProperties: { type: boolean } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+webhooks:
+  channelEvent:
+    post:
+      operationId: channelEventWebhook
+      security: []
+      summary: WhatsApp Business, Web Chat ve Instagram olayları
+      description: 'Webhook kaydındaki callback_url adresine gönderilir. `X-Webhook-Secret` header''ı kayıttaki secret değerinin kendisidir; sabit zamanlı karşılaştırın. 10 sn içinde 2xx dönün, tekrar deneme yoktur.'
+      parameters:
+        - { name: X-Webhook-Secret, in: header, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChannelEvent' }
+      responses:
+        '200': { description: Alındı }
+  flowCallback:
+    post:
+      operationId: flowCallbackWebhook
+      security: []
+      summary: Flow API kanalı bot yanıtı
+      description: '`X-Signature` = "sha256=" + hex(HMAC-SHA256(secret, X-Timestamp + "." + ham gövde)). 5 sn içinde 2xx dönün, tekrar deneme yoktur.'
+      parameters:
+        - { name: X-Timestamp, in: header, schema: { type: string } }
+        - { name: X-Signature, in: header, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowCallback' }
+      responses:
+        '200': { description: Alındı }
+
 components:
   securitySchemes:
     XApiKey:
@@ -1010,6 +1790,27 @@ components:
       description: WhatsApp, rapor, cihaz ve alt kullanıcı uçları için. SMS uçlarında anahtar gövdede `api_key` alanıyla gönderilir.
 
   requestBodies:
+    WebhookBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [callback_url, hook_name]
+            properties:
+              callback_url: { type: string, description: 'https ve herkese açık adres', example: 'https://ornek.com/webhooks/channel' }
+              hook_name: { type: string, example: crm }
+              secret: { type: string, description: 'X-Webhook-Secret header''ında aynen gönderilir; PUT''ta gönderilmezse silinir' }
+              is_active: { type: boolean, default: true }
+    FlowContact:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [contact_id]
+            properties:
+              contact_id: { type: string, example: kullanici-42 }
     ApiKeyOnly:
       required: true
       content:
@@ -1041,6 +1842,48 @@ components:
               phone: { $ref: '#/components/schemas/Phone' }
 
   responses:
+    V1Error:
+      description: Hata (v1 zarfı)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/V1ErrorBody' }
+    LicenseRequired:
+      description: İlgili paket (lisans) aktif değil
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/WrappedErrorBody' }
+    WebhookList:
+      description: Webhook'lar
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: { type: integer, example: 200 }
+              data: { type: array, items: { $ref: '#/components/schemas/ChannelWebhook' } }
+    WebhookOne:
+      description: Webhook
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: { type: integer }
+              data: { $ref: '#/components/schemas/ChannelWebhook' }
+    FlowContactState:
+      description: Bot durumu
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: { type: integer, example: 200 }
+              data:
+                type: object
+                properties:
+                  bot_paused: { type: boolean }
+                  conversation_state: { type: string, enum: [bot, handoff, agent, idle] }
+                  reason: { type: string }
     Unauthorized:
       description: API anahtarı eksik, hatalı veya geçersiz
       content:
@@ -1077,6 +1920,64 @@ components:
               - $ref: '#/components/schemas/ValidationError'
 
   schemas:
+    WaNumber:
+      type: string
+      description: 'Ülke kodu + numara, "+" olmadan'
+      example: '905551234567'
+    TemplateParam:
+      type: object
+      required: [value]
+      properties:
+        key: { type: string, description: Yalnızca NAMED şablonlarda }
+        value: { type: string }
+    V1Success:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        status: { type: integer, example: 200 }
+        message: { type: string, example: OK }
+        data: {}
+    V1ErrorBody:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        status: { type: integer }
+        message: { type: string, example: Validation failed. }
+        errors:
+          type: [array, 'null']
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              code: { type: string, example: REQUIRED }
+              message: { type: string }
+    ChannelWebhook:
+      type: object
+      properties:
+        ID: { type: integer }
+        callback_url: { type: string }
+        hook_name: { type: string }
+        secret: { type: string }
+        is_active: { type: boolean }
+    ChannelEvent:
+      type: object
+      properties:
+        event_type:
+          type: string
+          enum: [message.received, message.status, message.reaction, campaign.started, campaign.progress, campaign.completed, webchat.message.received, instagram.message.received]
+        timestamp: { type: integer, description: Unix saniye }
+        data: { type: object, description: 'Olay türüne göre alanlar: docs/webhooks.md' }
+    FlowCallback:
+      type: object
+      properties:
+        event_id: { type: string, format: uuid }
+        type: { type: string, enum: [text, media, buttons, list, handoff] }
+        contact_id: { type: string }
+        timestamp: { type: integer }
+        text: { type: string }
+        media: { type: object, properties: { media_type: { type: string, enum: [image, video, document] }, url: { type: string }, caption: { type: string }, filename: { type: string } } }
+        buttons: { type: object, properties: { body: { type: string }, header: { type: string }, footer: { type: string }, buttons: { type: array, items: { type: object, properties: { id: { type: string }, title: { type: string } } } } } }
+        list: { type: object, properties: { body: { type: string }, button_text: { type: string }, sections: { type: array, items: { type: object } } } }
     ApiKey:
       type: string
       description: Panel > Sistem > Api Entegrasyonu sayfasındaki API anahtarı

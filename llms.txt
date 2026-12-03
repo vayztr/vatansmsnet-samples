@@ -1,6 +1,6 @@
 # VatanSMS.Net API Samples
 
-> Runnable integration samples (Go, Node.js, Python, PHP, C#, Laravel) for the VatanSMS.Net SMS and WhatsApp API.
+> Runnable integration samples (Go, Node.js, Python, PHP, C#, Laravel) for the VatanSMS.Net SMS, WhatsApp, WhatsApp Business, Web Chat, Instagram DM and Flow (chatbot) APIs.
 > Base URL https://api.vatansms.net. SMS endpoints take the API key in the JSON body (`api_key`);
 > WhatsApp endpoints take it in the `X-Api-Key` header. Docs and code comments are in Turkish (customers are in Türkiye).
 
@@ -15,6 +15,10 @@ To have an AI assistant build a VatanSMS integration, give it the single-file fu
 - [Responses and errors](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/errors.md): response bodies and how to read error messages
 - [Reports and status codes](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/status-codes.md): which id is queried where, SMS/WhatsApp states, balance
 - [Sub-users](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/subusers.md): create, list, update and delete sub-accounts; credit and sender rules
+- [WhatsApp Business](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/whatsapp-business.md): template and free-form messages, 24h window, campaign reports
+- [Web Chat and Instagram](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/webchat-instagram.md): chats, messages, replies
+- [Flow API channel](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/flow-api.md): connect the chatbot to your app, signed callbacks
+- [Webhooks](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/webhooks.md): registration, verification, event payloads
 
 ## API definition
 

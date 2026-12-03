@@ -20,6 +20,12 @@ var scenarios = new Dictionary<string, Func<VatanSmsClient, string[], Task>>
     ["07-whatsapp-device"] = WhatsAppDevice.RunAsync,
     ["08-blacklist"] = Blacklist.RunAsync,
     ["09-subusers"] = SubUsers.RunAsync,
+    ["10-wabusiness-template"] = WaBusinessTemplate.RunAsync,
+    ["11-wabusiness-message"] = WaBusinessMessage.RunAsync,
+    ["12-webchat"] = WebChat.RunAsync,
+    ["13-instagram"] = Instagram.RunAsync,
+    ["14-flow-api"] = FlowApi.RunAsync,
+    ["15-webhook-receiver"] = WebhookReceiver.RunAsync,
 };
 
 if (args.Length == 0 || !scenarios.TryGetValue(args[0], out var scenario))
@@ -37,6 +43,7 @@ try
 }
 catch (ApiException e)
 {
-    Console.Error.WriteLine($"\nHATA: {e.Message}\n{e.Body}");
+    Console.Error.WriteLine($"\nHATA: {e.Message}");
+    if (e.IsJson) Console.Error.WriteLine(e.Body);
     return 1;
 }

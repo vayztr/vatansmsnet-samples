@@ -26,8 +26,8 @@ The same API key is sent in two different places:
 
 | Endpoint group | Where does the key go? |
 |---|---|
-| SMS: `/api/v1/*` | In the JSON body as `"api_key": "..."`. **A header alone is not enough; without the body field the request returns 400.** |
-| WhatsApp: `/bulk/*`, `/wp/*`, `/whatsapp/*` | `X-Api-Key: ...` header |
+| SMS: `/api/v1/*` (otp, 1toN, NtoN, senders, report/*, user/information, blacklist …) | In the JSON body as `"api_key": "..."`. **A header alone is not enough; without the body field the request returns 400.** |
+| Everything else: WhatsApp `/bulk/*`, `/wp/*`, `/whatsapp/*`, `/reports*`, `/user/detail`, `/subuser*`, and the newer `/api/v1/wabusiness/*`, `/api/v1/webchat/*`, `/api/v1/instagram/*`, `/flow/*`, `/wabusiness/webhooks`, `/webchat/webhooks`, `/instagram/webhooks` | `X-Api-Key: ...` header |
 
 - Do NOT send an `Authorization` header to WhatsApp endpoints: if present it is treated as a JWT and `X-Api-Key` is ignored (401).
 - Authentication failure: HTTP 401, body `{"message":"Unauthorized"}`.
@@ -253,6 +253,61 @@ Auth: `X-Api-Key` header. All fields go in the **JSON body**; query-string field
 - `DELETE /subuser/:id` → `{"status":200,"data":"Alt kullanıcıya ait tüm veriler silindi. X adet whatsapp kredisi, Y sms adet kredisi ana hesaba eklendi. "}` — remaining credits return to the main account.
 - New sub-users start with all panel permissions off; grant them in the panel (Alt Kullanıcılar).
 - Sub-users have their own credit, their own sender names (only those assigned) and their own blacklist; SMS report endpoints accept only the main account key.
+
+### WhatsApp Business API (official WhatsApp API)
+
+Auth: `X-Api-Key` header. Phone Number ID: panel > WhatsApp Business > Numaralarım. Recipient numbers: country code + number, NO `+` (`905551234567`).
+Two response shapes: `/template` and `/template/send` use the v1 envelope `{success,status,message,data,warnings?}` / `{success:false,status,message,errors:[{field?,code,message}]}`; `/message/send`, `/campaigns`, `/reports` and webhook management use `{status, data}` (error: `data` is the error text).
+
+- `POST /api/v1/wabusiness/template/send` — approved template to many recipients (works outside the 24h window):
+  `{"business_device_id":"<Phone Number ID string>","template_id":"<Meta template id>","campaign_name":"...","requests_per_minute":60,"recipients":[{"to":"905551234567","params":{"body":[{"value":"Ayşe"},{"value":"SP-10023"}]}}]}`
+  - `params.body` values fill `{{1}}, {{2}}…` in order (NAMED templates: add `key`). Also `params.header`, `params.buttons:[{sub_type:"url"|"quick_reply",index,value}]`.
+  - `requests_per_minute` or `complete_in_seconds` is REQUIRED. Optional: `image_url|video_url|document_url` (media header), `send_date` (RFC 3339).
+  - 200 `data: {campaign_id, campaign_name, recipient_count, queued_count, status:"QUEUED", created_at}`; blacklisted numbers are skipped → `warnings:[{to, code:"BLACKLISTED_RECIPIENT", message}]`.
+  - Errors: 422 "Validation failed.", 400 "Business device not found.", 404 "Template not found."; non-approved template / missing send rate / device quality issues → 500 "Internal server error.".
+- `POST /api/v1/wabusiness/message/send` — free-form message, only within 24h of the customer's last message:
+  `{"phone_number_id":"<Phone Number ID>","to":"905551234567","message_type":1,"payload":{"text_message":{"message":"..."}}}`
+  - message_type: 1 text `text_message{message}`, 2 image `image_message{url,caption?}`, 4 document `document_message{url,filename,caption?}` (filename required), 7 video `video_message{url,caption?}`, 9 location `location_message{latitude,longitude,name?,address?}`, 10 interactive `interactive_buttons_message{body_text,buttons:[{id,title}]}` (1–3) or `interactive_list_message{body_text,button_text,sections:[{title,rows:[{id,title,description?}]}]}`.
+  - 200 `{"status":200,"data":{"message_id":"wamid..."}}`. Invalid `to` → 400 `Geçersiz WhatsApp numarası, alan_kodu+telefon_numarası formatında olmalıdır: örn 905301234567`. Blocked recipient → 403.
+  - The 24h window is NOT checked at request time: the call succeeds and WhatsApp later reports `message.status` `failed` with `error_code: 131047`. Use a template outside the window.
+- `POST /api/v1/wabusiness/template` — create a template: `{"business_device_id":"<Phone Number ID>","template":{"name","category":"MARKETING|UTILITY|AUTHENTICATION","language":"tr","parameter_format":"POSITIONAL|NAMED","components":[...]}}` → `data.template_id`, `approval_status`.
+- `GET /api/v1/wabusiness/campaigns?count=10&cursor=` and `GET /api/v1/wabusiness/campaigns/:id/reports?count=50&cursor=` → `{"status":200,"data":{"campaigns"|"reports":[...],"next_cursor":n|null}}`.
+  Report `status`: 1 pending, 2 sent, 3 failed (`error`), 4 delivered, 5 read, 6 queued. Campaign `campaign_status`: 1 scheduled, 2 running, 3 paused, 4 completed.
+
+### Web Chat and Instagram DM API
+
+Auth: `X-Api-Key`. Each needs its licence (else 403 `{"data":"Web chat lisansınız bulunmamaktadır","status":403}` / Instagram equivalent).
+Envelope: `{success,status,message,data}`; errors `{success:false,status,message,errors:[{field?,code,message}]}`. Lists newest first, `count` default 20 max 100, paginate with `cursor=<next_cursor>` until `next_cursor` is null. Send success message is "Message sent.".
+
+- Web Chat (`/api/v1/webchat`):
+  - `GET /chats?count&cursor&widget_id` → `data.chats[]: {id, widget_id, visitor_id, visitor_name, visitor_email, visitor_phone, unread_count, last_message_at, created_at}`
+  - `GET /chats/:id/messages?count&cursor` → `data.messages[]: {id, chat_id, author: visitor|bot|agent, text, selection_id?, created_at}` (bot media/buttons appear as text only)
+  - `POST /message/send` `{"chat_id":12,"text":"..."}` (text only, max 4096). Unknown chat → 404 `CHAT_NOT_FOUND`. API replies do not pause the bot.
+- Instagram (`/api/v1/instagram`):
+  - `GET /accounts` → `data[]: {id, username, ig_user_id, token_expired}`
+  - `GET /chats?instagram_account_id&count&cursor` → `data.chats[]: {id, instagram_account_id, igsid, username, unread_count, last_message_at}`
+  - `GET /messages?instagram_account_id&igsid&count&cursor` (both required) → `data.messages[]: {id, mid, igsid, sent_by_us, message_type, text, message_payload, timestamp}`
+  - `POST /message/send` `{"instagram_account_id":3,"to":"<igsid>","text":"..."}` or media `{"media_type":"image|video|audio|file","media_url":"https://..."}` (not both). Window closed (24h since last inbound) → 403 `MESSAGING_WINDOW_CLOSED`; Instagram rejection → 502 `SEND_FAILED`.
+  - message_type: 1 text, 2 image, 3 video, 4 audio, 5 file, 6 share, 7 story mention, 8 story reply, 9 quick reply, 10 postback, 12 unsupported, 13 deleted.
+
+### Flow (chatbot) API channel
+
+Auth: `X-Api-Key`; requires the Flow package (else 403 `Flow lisansınız bulunmamaktadır`). Responses `{"data":...,"status":N}`.
+1. `PUT /flow/api/config` `{"callback_url":"https://...","is_active":true}` — https + public address only. The first save (or `rotate_secret:true`) returns `data.secret` ONCE. `GET /flow/api/config` → `{configured, callback_url, is_active}`.
+2. `POST /flow/api/messages` `{"contact_id":"user-42","text":"Merhaba","message_id":"<uuid>","selection_id?":"...","line?":"...","variables?":{...}}`
+   - `contact_id` 1–128 chars `A-Z a-z 0-9 _ . @ + -`; `text` or `selection_id` required; `message_id` dedups for 10 min; max 20 variables.
+   - 202 `{"data":{"accepted":true,"duplicate":false},"status":202}`. The bot reply NEVER comes in this response — it is POSTed to callback_url.
+   - 202 also when no published flow matches or the contact is paused (then nothing happens). 409 channel not configured/inactive, 429 rate limit (20/10s per contact, 600/min per account), 503 callback keeps failing or busy.
+3. Callback POST body: `{"event_id","type":"text|media|buttons|list|handoff","contact_id","timestamp", "text"?, "media"?:{media_type,url,caption?,filename?}, "buttons"?:{body,header?,footer?,buttons:[{id,title}]}, "list"?:{body,button_text?,header?,footer?,sections:[{title?,rows:[{id,title,description?}]}]}}`
+   - Headers: `X-Timestamp: <unix s>`, `X-Signature: sha256=<hex(HMAC-SHA256(secret, X-Timestamp + "." + rawBody))>`. Verify on the RAW body with constant-time compare; reject old timestamps (e.g. > 300 s).
+   - Respond 2xx within 5 s; no retries, 3xx not followed. When the user taps a button, send its `id` as `selection_id` in the next message.
+4. `POST /flow/api/contacts/pause` / `resume` `{"contact_id"}` → `data: {bot_paused, conversation_state: bot|handoff|agent|idle, reason}` (pause lasts 24 h). `GET /flow/api/contacts/paused?contact_id=a,b` (max 100) → `data: {"a":true,"b":false}`.
+
+### Webhooks (WhatsApp Business, Web Chat, Instagram)
+
+- Manage: `GET/POST /wabusiness/webhooks`, `/webchat/webhooks`, `/instagram/webhooks`; `PUT/DELETE .../webhooks/:id`. Body `{"callback_url":"https://...","hook_name":"crm","secret":"<long random>","is_active":true}`. PUT replaces all fields (omitted secret is cleared). Response `{"data":{ "ID", "callback_url", ...},"status":201}`.
+- Delivery: POST JSON `{"event_type","timestamp","data"}`, header `X-Webhook-Secret: <the secret itself>` (NOT an HMAC) — compare in constant time. 10 s timeout, no retries; reply 2xx immediately.
+- Events: WA Business `message.received {message_id,phone_number_id,from,to,message_type,message_payload,timestamp}`, `message.status {message_id,status:sent|delivered|read|failed,from(customer),to(business),phone_number_id,timestamp,error_code?,error_message?}`, `message.reaction`, `campaign.started`, `campaign.progress {campaign_id,campaign_name,completed_reports:[{report_id,to,status,error_code?,error_message?}]}`, `campaign.completed`; Web Chat `webchat.message.received {message_id,chat_id,widget_id,visitor_id,visitor_name,visitor_email,visitor_phone,text,selection_id?,timestamp}`; Instagram `instagram.message.received {message_id,instagram_account_id,igsid,message_type,text,message_payload,reply_to_mid?,timestamp}`.
 
 ## 6. Common mistakes
 

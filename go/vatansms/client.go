@@ -60,13 +60,34 @@ func (e *APIError) Error() string {
 // Uçlar farklı hata gövdeleri döner (bkz. docs/errors.md). Okunabilir mesajı çıkarır.
 func extractMessage(body any, raw string) string {
 	if m, ok := body.(map[string]any); ok {
+		// v1 uçları (WhatsApp Business, Web Chat, Instagram): {message, errors: [{field, code, message}]}
+		if errs, ok := m["errors"].([]any); ok && len(errs) > 0 {
+			details := make([]string, 0, len(errs))
+			for _, e := range errs {
+				em, _ := e.(map[string]any)
+				d := fmt.Sprint(em["message"])
+				if f, ok := em["field"].(string); ok && f != "" {
+					d = f + ": " + d
+				}
+				details = append(details, d)
+			}
+			msg, _ := m["message"].(string)
+			return fmt.Sprintf("%s (%s)", msg, strings.Join(details, "; "))
+		}
 		for _, k := range []string{"description", "message", "data"} {
 			if s, ok := m[k].(string); ok && s != "" {
 				return s
 			}
 		}
 	}
-	return raw
+	text := strings.TrimSpace(raw)
+	if strings.HasPrefix(text, "<") {
+		return "JSON olmayan yanıt (HTML); servis geçici olarak erişilemiyor olabilir, biraz sonra tekrar deneyin"
+	}
+	if r := []rune(text); len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+	return text
 }
 
 // SMSPost, SMS uçlarına istek atar: api_key gövdeye eklenir (header yeterli değildir).
@@ -216,6 +237,15 @@ func NormalizePhone(phone string) (string, error) {
 	return "+90" + digits[len(digits)-10:], nil
 }
 
+// WANumber, WhatsApp Business numara biçimidir: ülke kodu + numara, "+" olmadan ("905551234567").
+func WANumber(phone string) (string, error) {
+	p, err := NormalizePhone(phone)
+	if err != nil {
+		return "", err
+	}
+	return p[1:], nil
+}
+
 // Türkiye yaz/kış saati uygulamaz: sabit UTC+3.
 var istanbul = time.FixedZone("Europe/Istanbul", 3*60*60)
 
@@ -289,8 +319,10 @@ func PrintJSON(label string, v any) {
 func Run(main func() error) {
 	if err := main(); err != nil {
 		fmt.Fprintf(os.Stderr, "\nHATA: %v\n", err)
-		if apiErr, ok := err.(*APIError); ok && apiErr.Raw != "" {
-			fmt.Fprintln(os.Stderr, apiErr.Raw)
+		if apiErr, ok := err.(*APIError); ok {
+			if _, isJSON := apiErr.Body.(map[string]any); isJSON {
+				fmt.Fprintln(os.Stderr, apiErr.Raw)
+			}
 		}
 		os.Exit(1)
 	}

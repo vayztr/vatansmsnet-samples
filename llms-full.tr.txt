@@ -24,8 +24,8 @@ Aynı API anahtarı iki farklı yerde gönderilir:
 
 | Uç grubu | Anahtar nerede? |
 |---|---|
-| SMS: `/api/v1/*` | JSON gövdede `"api_key": "..."` alanı. **Header yeterli değildir; gövdede yoksa 400 döner.** |
-| WhatsApp: `/bulk/*`, `/wp/*`, `/whatsapp/*` | `X-Api-Key: ...` header'ı |
+| SMS: `/api/v1/*` (otp, 1toN, NtoN, senders, report/*, user/information, blacklist …) | JSON gövdede `"api_key": "..."` alanı. **Header yeterli değildir; gövdede yoksa 400 döner.** |
+| Diğer tüm uçlar: WhatsApp `/bulk/*`, `/wp/*`, `/whatsapp/*`, `/reports*`, `/user/detail`, `/subuser*` ve yeni `/api/v1/wabusiness/*`, `/api/v1/webchat/*`, `/api/v1/instagram/*`, `/flow/*`, `/wabusiness/webhooks`, `/webchat/webhooks`, `/instagram/webhooks` | `X-Api-Key: ...` header'ı |
 
 - WhatsApp uçlarında `Authorization` header'ı GÖNDERME: gönderilirse JWT olarak yorumlanır ve `X-Api-Key` dikkate alınmaz (401).
 - Kimlik doğrulama hatası: HTTP 401, gövde `{"message":"Unauthorized"}`.
@@ -249,6 +249,61 @@ Kimlik doğrulama: `X-Api-Key` header'ı. Tüm alanlar **JSON gövdede** gönder
 - `DELETE /subuser/:id` → `{"status":200,"data":"Alt kullanıcıya ait tüm veriler silindi. X adet whatsapp kredisi, Y sms adet kredisi ana hesaba eklendi. "}`: kalan kredi ana hesaba döner.
 - Yeni alt kullanıcının panel yetkileri kapalı başlar; panelde Alt Kullanıcılar bölümünden verin.
 - Alt kullanıcının kendi kredisi, yalnızca kendisine verilen başlıkları ve kendi kara listesi vardır; SMS rapor uçları yalnızca ana hesap anahtarını kabul eder.
+
+### WhatsApp Business API (resmi WhatsApp API'si)
+
+Kimlik doğrulama: `X-Api-Key`. Phone Number ID: panel > WhatsApp Business > Numaralarım. Alıcı numarası: ülke kodu + numara, `+` OLMADAN (`905551234567`).
+İki yanıt biçimi: `/template` ve `/template/send` v1 zarfı `{success,status,message,data,warnings?}` / `{success:false,status,message,errors:[{field?,code,message}]}`; `/message/send`, `/campaigns`, `/reports` ve webhook yönetimi `{status, data}` (hatada `data` hata metnidir).
+
+- `POST /api/v1/wabusiness/template/send`: onaylı şablonla çok alıcıya gönderim (24 saat penceresi dışında da çalışır):
+  `{"business_device_id":"<Phone Number ID>","template_id":"<Meta şablon id>","campaign_name":"...","requests_per_minute":60,"recipients":[{"to":"905551234567","params":{"body":[{"value":"Ayşe"},{"value":"SP-10023"}]}}]}`
+  - `params.body` değerleri `{{1}}, {{2}}…` sırasıyla doldurur (NAMED şablonlarda `key` ekleyin). Ayrıca `params.header`, `params.buttons:[{sub_type:"url"|"quick_reply",index,value}]`.
+  - `requests_per_minute` veya `complete_in_seconds` ZORUNLU. İsteğe bağlı: `image_url|video_url|document_url` (medyalı başlık), `send_date` (RFC 3339).
+  - 200 `data: {campaign_id, campaign_name, recipient_count, queued_count, status:"QUEUED", created_at}`; kara listedekiler atlanır → `warnings:[{to, code:"BLACKLISTED_RECIPIENT", message}]`.
+  - Hatalar: 422 "Validation failed.", 400 "Business device not found.", 404 "Template not found."; onaysız şablon / gönderim hızı eksik / numara kalite sorunu → 500 "Internal server error.".
+- `POST /api/v1/wabusiness/message/send`: serbest mesaj, yalnızca müşterinin son mesajından itibaren 24 saat içinde:
+  `{"phone_number_id":"<Phone Number ID>","to":"905551234567","message_type":1,"payload":{"text_message":{"message":"..."}}}`
+  - message_type: 1 metin `text_message{message}`, 2 görsel `image_message{url,caption?}`, 4 belge `document_message{url,filename,caption?}` (filename zorunlu), 7 video `video_message{url,caption?}`, 9 konum `location_message{latitude,longitude,name?,address?}`, 10 etkileşimli `interactive_buttons_message{body_text,buttons:[{id,title}]}` (1–3) veya `interactive_list_message{body_text,button_text,sections:[{title,rows:[{id,title,description?}]}]}`.
+  - 200 `{"status":200,"data":{"message_id":"wamid..."}}`. Geçersiz `to` → 400 `Geçersiz WhatsApp numarası, alan_kodu+telefon_numarası formatında olmalıdır: örn 905301234567`. Engellenmiş alıcı → 403.
+  - 24 saat penceresi istek anında KONTROL EDİLMEZ: istek başarılı olur, WhatsApp sonra `message.status` `failed` ve `error_code: 131047` bildirir. Pencere dışında şablon kullanın.
+- `POST /api/v1/wabusiness/template`: şablon oluşturma: `{"business_device_id":"<Phone Number ID>","template":{"name","category":"MARKETING|UTILITY|AUTHENTICATION","language":"tr","parameter_format":"POSITIONAL|NAMED","components":[...]}}` → `data.template_id`, `approval_status`.
+- `GET /api/v1/wabusiness/campaigns?count=10&cursor=` ve `GET /api/v1/wabusiness/campaigns/:id/reports?count=50&cursor=` → `{"status":200,"data":{"campaigns"|"reports":[...],"next_cursor":n|null}}`.
+  Rapor `status`: 1 bekliyor, 2 gönderildi, 3 başarısız (`error`), 4 iletildi, 5 okundu, 6 kuyrukta. Kampanya `campaign_status`: 1 planlandı, 2 gönderiliyor, 3 duraklatıldı, 4 tamamlandı.
+
+### Web Chat ve Instagram DM API
+
+Kimlik doğrulama: `X-Api-Key`. Her biri kendi lisansını ister (yoksa 403 `{"data":"Web chat lisansınız bulunmamaktadır","status":403}` / Instagram karşılığı).
+Zarf: `{success,status,message,data}`; hata `{success:false,status,message,errors:[{field?,code,message}]}`. Listeler en yeni önce, `count` varsayılan 20 en fazla 100, `next_cursor` null olana kadar `cursor=<next_cursor>` ile sayfalayın. Gönderim başarısında message "Message sent." olur.
+
+- Web Chat (`/api/v1/webchat`):
+  - `GET /chats?count&cursor&widget_id` → `data.chats[]: {id, widget_id, visitor_id, visitor_name, visitor_email, visitor_phone, unread_count, last_message_at, created_at}`
+  - `GET /chats/:id/messages?count&cursor` → `data.messages[]: {id, chat_id, author: visitor|bot|agent, text, selection_id?, created_at}` (bot medya/butonları yalnızca metin olarak görünür)
+  - `POST /message/send` `{"chat_id":12,"text":"..."}` (yalnızca metin, en fazla 4096). Bulunamayan sohbet → 404 `CHAT_NOT_FOUND`. API yanıtı botu duraklatmaz.
+- Instagram (`/api/v1/instagram`):
+  - `GET /accounts` → `data[]: {id, username, ig_user_id, token_expired}`
+  - `GET /chats?instagram_account_id&count&cursor` → `data.chats[]: {id, instagram_account_id, igsid, username, unread_count, last_message_at}`
+  - `GET /messages?instagram_account_id&igsid&count&cursor` (ikisi zorunlu) → `data.messages[]: {id, mid, igsid, sent_by_us, message_type, text, message_payload, timestamp}`
+  - `POST /message/send` `{"instagram_account_id":3,"to":"<igsid>","text":"..."}` veya medya `{"media_type":"image|video|audio|file","media_url":"https://..."}` (ikisi birlikte olmaz). Pencere kapalı (son gelen mesajdan 24 saat) → 403 `MESSAGING_WINDOW_CLOSED`; Instagram reddederse → 502 `SEND_FAILED`.
+  - message_type: 1 metin, 2 görsel, 3 video, 4 ses, 5 dosya, 6 paylaşım, 7 hikâye bahsetme, 8 hikâye yanıtı, 9 hızlı yanıt, 10 buton, 12 desteklenmeyen, 13 silinmiş.
+
+### Flow (chatbot) API kanalı
+
+Kimlik doğrulama: `X-Api-Key`; Flow paketi gerekir (yoksa 403 `Flow lisansınız bulunmamaktadır`). Yanıtlar `{"data":...,"status":N}`.
+1. `PUT /flow/api/config` `{"callback_url":"https://...","is_active":true}`: yalnızca https + herkese açık adres. İlk kayıt (veya `rotate_secret:true`) `data.secret` değerini BİR KEZ döndürür. `GET /flow/api/config` → `{configured, callback_url, is_active}`.
+2. `POST /flow/api/messages` `{"contact_id":"kullanici-42","text":"Merhaba","message_id":"<uuid>","selection_id?":"...","line?":"...","variables?":{...}}`
+   - `contact_id` 1–128 karakter `A-Z a-z 0-9 _ . @ + -`; `text` veya `selection_id` zorunlu; `message_id` 10 dk tekrar engeller; en fazla 20 değişken.
+   - 202 `{"data":{"accepted":true,"duplicate":false},"status":202}`. Bot cevabı bu yanıtta ASLA dönmez; callback_url'e POST edilir.
+   - Eşleşen yayında flow yoksa veya kişi susturulmuşsa da 202 döner (hiçbir şey olmaz). 409 kanal ayarlı değil/kapalı, 429 hız sınırı (kişi başına 10 sn'de 20, hesap başına dakikada 600), 503 callback sürekli hata veriyor veya yoğunluk.
+3. Callback POST gövdesi: `{"event_id","type":"text|media|buttons|list|handoff","contact_id","timestamp", "text"?, "media"?:{media_type,url,caption?,filename?}, "buttons"?:{body,header?,footer?,buttons:[{id,title}]}, "list"?:{body,button_text?,header?,footer?,sections:[{title?,rows:[{id,title,description?}]}]}}`
+   - Header'lar: `X-Timestamp: <unix sn>`, `X-Signature: sha256=<hex(HMAC-SHA256(secret, X-Timestamp + "." + ham gövde))>`. HAM gövde üzerinden sabit zamanlı karşılaştırın; eski zaman damgalarını (ör. 300 sn'den eski) reddedin.
+   - 5 sn içinde 2xx dönün; tekrar deneme yok, 3xx izlenmez. Kullanıcı butona tıklayınca `id`'sini sonraki mesajda `selection_id` olarak gönderin.
+4. `POST /flow/api/contacts/pause` / `resume` `{"contact_id"}` → `data: {bot_paused, conversation_state: bot|handoff|agent|idle, reason}` (susturma 24 saat). `GET /flow/api/contacts/paused?contact_id=a,b` (en fazla 100) → `data: {"a":true,"b":false}`.
+
+### Webhook'lar (WhatsApp Business, Web Chat, Instagram)
+
+- Yönetim: `GET/POST /wabusiness/webhooks`, `/webchat/webhooks`, `/instagram/webhooks`; `PUT/DELETE .../webhooks/:id`. Gövde `{"callback_url":"https://...","hook_name":"crm","secret":"<uzun rastgele>","is_active":true}`. PUT tüm alanları değiştirir (gönderilmeyen secret silinir). Yanıt `{"data":{"ID","callback_url",...},"status":201}`.
+- Teslim: JSON POST `{"event_type","timestamp","data"}`, header `X-Webhook-Secret: <secret'ın kendisi>` (HMAC DEĞİL): sabit zamanlı karşılaştırın. 10 sn zaman aşımı, tekrar deneme yok; hemen 2xx dönün.
+- Olaylar: WA Business `message.received {message_id,phone_number_id,from,to,message_type,message_payload,timestamp}`, `message.status {message_id,status:sent|delivered|read|failed,from(müşteri),to(işletme),phone_number_id,timestamp,error_code?,error_message?}`, `message.reaction`, `campaign.started`, `campaign.progress {campaign_id,campaign_name,completed_reports:[{report_id,to,status,error_code?,error_message?}]}`, `campaign.completed`; Web Chat `webchat.message.received {message_id,chat_id,widget_id,visitor_id,visitor_name,visitor_email,visitor_phone,text,selection_id?,timestamp}`; Instagram `instagram.message.received {message_id,instagram_account_id,igsid,message_type,text,message_payload,reply_to_mid?,timestamp}`.
 
 ## 6. Sık yapılan hatalar
 

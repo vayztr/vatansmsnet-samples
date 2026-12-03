@@ -42,15 +42,26 @@ public class ApiException(int status, JsonNode? body, string raw)
 {
     public int Status { get; } = status;
     public string Body { get; } = raw;
+    public bool IsJson { get; } = body is not null;
 
     // Uçlar farklı hata gövdeleri döner (bkz. docs/errors.md). Okunabilir mesajı çıkarır.
     private static string ExtractMessage(JsonNode? body, string raw)
     {
+        // v1 uçları (WhatsApp Business, Web Chat, Instagram): {message, errors: [{field, code, message}]}
+        if (body is JsonObject env && env["errors"] is JsonArray errors && errors.Count > 0)
+        {
+            var details = string.Join("; ", errors.Select(e =>
+                (e?["field"] is JsonValue f && f.TryGetValue<string>(out var field) && field.Length > 0 ? field + ": " : "")
+                + e?["message"]));
+            return $"{env["message"]} ({details})";
+        }
         if (body is JsonObject obj)
             foreach (var key in new[] { "description", "message", "data" })
                 if (obj[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0)
                     return s;
-        return raw;
+        var text = raw.Trim();
+        if (text.StartsWith('<')) return "JSON olmayan yanıt (HTML); servis geçici olarak erişilemiyor olabilir, biraz sonra tekrar deneyin";
+        return text.Length > 200 ? text[..200] + "…" : text;
     }
 }
 
@@ -148,6 +159,9 @@ public static class Helpers
         if (digits.Length < 10) throw new ArgumentException($"Geçersiz numara: {phone}");
         return "+90" + digits[^10..];
     }
+
+    /// <summary>WhatsApp Business numara biçimi: ülke kodu + numara, "+" olmadan: "905551234567"</summary>
+    public static string WaNumber(string phone) => NormalizePhone(phone)[1..];
 
     /// <summary>SMS send_time: "YYYY-MM-DD HH:mm:ss" (Türkiye saati)</summary>
     public static string SmsSendTime(DateTimeOffset date) =>

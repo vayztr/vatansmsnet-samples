@@ -39,12 +39,19 @@ export class ApiError extends Error {
 // Uçlar farklı hata gövdeleri döner (bkz. docs/errors.md). Okunabilir mesajı çıkarır.
 function extractMessage(body) {
   if (body && typeof body === 'object') {
+    // v1 uçları (WhatsApp Business, Web Chat, Instagram): { message, errors: [{ field, code, message }] }
+    if (Array.isArray(body.errors) && body.errors.length > 0) {
+      const details = body.errors.map((e) => (e.field ? `${e.field}: ` : '') + e.message).join('; ');
+      return `${body.message ?? 'Hata'} (${details})`;
+    }
     for (const key of ['description', 'message', 'data']) {
       if (typeof body[key] === 'string' && body[key]) return body[key];
     }
     return JSON.stringify(body);
   }
-  return String(body);
+  const text = String(body ?? '').trim();
+  if (text.startsWith('<')) return 'JSON olmayan yanıt (HTML); servis geçici olarak erişilemiyor olabilir, biraz sonra tekrar deneyin';
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
 async function send(method, path, { json, form, query, headers = {} } = {}) {
@@ -117,6 +124,11 @@ function istanbulParts(date) {
   return Object.fromEntries(parts.map((p) => [p.type, p.value]));
 }
 
+// WhatsApp Business numara biçimi: ülke kodu + numara, "+" olmadan: "905551234567"
+export function waNumber(phone) {
+  return normalizePhone(phone).slice(1);
+}
+
 // SMS send_time: "YYYY-MM-DD HH:mm:ss" (Türkiye saati)
 export function smsSendTime(date) {
   const p = istanbulParts(date);
@@ -137,7 +149,7 @@ export function printJson(label, value) {
 export function run(main) {
   main().catch((err) => {
     console.error(`\nHATA: ${err.message}`);
-    if (err.body !== undefined) console.error(JSON.stringify(err.body, null, 2));
+    if (err.body && typeof err.body === 'object') console.error(JSON.stringify(err.body, null, 2));
     process.exit(1);
   });
 }

@@ -87,3 +87,19 @@ func TestHelpers(t *testing.T) {
 		t.Errorf("WPSendDate = %q", got)
 	}
 }
+
+func TestV1ErrorEnvelopeMessage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"success":false,"status":422,"message":"Validation failed.","errors":[{"field":"text","code":"REQUIRED","message":"text is required."}]}`))
+	}))
+	defer srv.Close()
+
+	err := New("k", srv.URL).WP(http.MethodPost, "/api/v1/webchat/message/send", nil, map[string]any{}, nil)
+	if err == nil || err.Error() != "HTTP 422: Validation failed. (text: text is required.)" {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if got, _ := WANumber("0555 123 45 67"); got != "905551234567" {
+		t.Fatalf("WANumber = %q", got)
+	}
+}

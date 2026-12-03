@@ -31,6 +31,12 @@ baştan sona uygular. Kodu kopyalayıp kendi projenize uyarlayabilirsiniz.
 | 07 | **WhatsApp cihaz bağlama**: eşleştirme kodu, bağlantı kontrolü, cihaz listesi, cihazı kaldırma | `/wp/login/code`, `/wp/device/check`, `/wp/device`, `/wp/delete/:reg_id` | [▶](go/cmd/07-whatsapp-device/main.go) | [▶](node/07-whatsapp-device.js) | [▶](python/07_whatsapp_device.py) | [▶](php/07-whatsapp-device.php) | [▶](csharp/Scenarios/07-WhatsAppDevice.cs) |
 | 08 | **Kara liste**: numara ekleme, listeleme, çıkarma | `/api/v1/add/blacklist`, `/api/v1/blacklists`, `/api/v1/delete/blacklist` | [▶](go/cmd/08-blacklist/main.go) | [▶](node/08-blacklist.js) | [▶](python/08_blacklist.py) | [▶](php/08-blacklist.php) | [▶](csharp/Scenarios/08-Blacklist.cs) |
 | 09 | **Alt kullanıcı yönetimi**: bayi / şube hesabı açma, başlık ve kredi verme, güncelleme, silme | `/subuser`, `/subuser/:id` | [▶](go/cmd/09-subusers/main.go) | [▶](node/09-subusers.js) | [▶](python/09_subusers.py) | [▶](php/09-subusers.php) | [▶](csharp/Scenarios/09-SubUsers.cs) |
+| 10 | **WhatsApp Business şablon gönderimi**: onaylı şablonla kişiye özel kampanya ve rapor | `/api/v1/wabusiness/template/send`, `/campaigns/:id/reports` | [▶](go/cmd/10-wabusiness-template/main.go) | [▶](node/10-wabusiness-template.js) | [▶](python/10_wabusiness_template.py) | [▶](php/10-wabusiness-template.php) | [▶](csharp/Scenarios/10-WaBusinessTemplate.cs) |
+| 11 | **WhatsApp Business serbest mesaj**: 24 saat penceresinde metin, medya, butonlu mesaj | `/api/v1/wabusiness/message/send` | [▶](go/cmd/11-wabusiness-message/main.go) | [▶](node/11-wabusiness-message.js) | [▶](python/11_wabusiness_message.py) | [▶](php/11-wabusiness-message.php) | [▶](csharp/Scenarios/11-WaBusinessMessage.cs) |
+| 12 | **Web Chat**: site sohbetleri, mesaj geçmişi, yanıt | `/api/v1/webchat/*` | [▶](go/cmd/12-webchat/main.go) | [▶](node/12-webchat.js) | [▶](python/12_webchat.py) | [▶](php/12-webchat.php) | [▶](csharp/Scenarios/12-WebChat.cs) |
+| 13 | **Instagram DM**: hesaplar, sohbetler, mesajlar, yanıt | `/api/v1/instagram/*` | [▶](go/cmd/13-instagram/main.go) | [▶](node/13-instagram.js) | [▶](python/13_instagram.py) | [▶](php/13-instagram.php) | [▶](csharp/Scenarios/13-Instagram.cs) |
+| 14 | **Flow (chatbot) API kanalı**: kendi uygulamanızı panel flow'larına bağlama, botu susturma | `/flow/api/*` | [▶](go/cmd/14-flow-api/main.go) | [▶](node/14-flow-api.js) | [▶](python/14_flow_api.py) | [▶](php/14-flow-api.php) | [▶](csharp/Scenarios/14-FlowApi.cs) |
+| 15 | **Webhook alıcısı**: WhatsApp Business, Web Chat, Instagram ve Flow olaylarını doğrulayarak alma | `X-Webhook-Secret`, `X-Signature` (HMAC) | [▶](go/cmd/15-webhook-receiver/main.go) | [▶](node/15-webhook-receiver.js) | [▶](python/15_webhook_receiver.py) | [▶](php/15-webhook-receiver.php) | [▶](csharp/Scenarios/15-WebhookReceiver.cs) |
 
 ## OpenAPI ve Postman
 
@@ -41,7 +47,8 @@ baştan sona uygular. Kodu kopyalayıp kendi projenize uyarlayabilirsiniz.
 
 Postman'de koleksiyonun **Variables** sekmesinden şu değerleri doldurun:
 `apiKey` (API anahtarınız), `sender` (SMS başlığınız), `regId` (WhatsApp cihazınızın reg_id değeri),
-`testPhone` (deneme gönderimlerinin gideceği numara, ör. `+905XXXXXXXXX`).
+`testPhone` (deneme gönderimlerinin gideceği numara, ör. `+905XXXXXXXXX`). WhatsApp Business istekleri için ayrıca
+`wabaPhoneNumberId`, `wabaTemplateId` ve `waTestPhone` (`+` olmadan, ör. `905XXXXXXXXX`).
 
 > Koleksiyondaki gönderim istekleri **gerçek gönderim yapar** ve kredi harcar.
 
@@ -52,7 +59,10 @@ Postman'de koleksiyonun **Variables** sekmesinden şu değerleri doldurun:
 3. **WhatsApp cihazı:** WhatsApp göndermek için panelden bir WhatsApp numarası bağlamış olmalısınız.
    Gelen mesajları almak için (senaryo 04) ayrıca **Gelen Mesajlar paketi** gerekir. Bu paket cihaz
    bağlanırken etkinleşir: paketi cihazı bağladıktan sonra aldıysanız cihazı yeniden bağlayın.
-4. **E-imza (SMS):** 1 Nisan 2026 ve sonrasında açılan hesaplarda SMS API'yi kullanabilmek için
+4. **WhatsApp Business, Web Chat, Instagram, Flow (senaryo 10–15):** her kanal için hesabınızda ilgili paketin
+   (lisansın) aktif olması gerekir. WhatsApp Business'ta gönderim yapacağınız numaranın "Phone Number ID" değeri
+   Panel > WhatsApp Business > Numaralarım sayfasındadır.
+5. **E-imza (SMS):** 1 Nisan 2026 ve sonrasında açılan hesaplarda SMS API'yi kullanabilmek için
    e-imza veya mobil imzanın bir kez bağlanmış olması gerekir. Ayrıntı: [docs/authentication.md](docs/authentication.md)
 
 ## Hızlı başlangıç
@@ -104,6 +114,11 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 | Alt kullanıcı oluştu ama id dönmedi | `POST /subuser` id döndürmez; `GET /subuser` listesinden `username` ile bulun. |
 | Alt kullanıcıyı güncelleyince başlıkları silindi | `PUT /subuser/:id` başlıkları `senders` listesiyle tamamen değiştirir; korunacak tüm başlıkları ana hesap id'leriyle gönderin. → [Alt kullanıcılar](docs/subusers.md) |
 | Alt kullanıcı alanları query string ile gönderildi ama dikkate alınmadı | `/subuser` uçlarında alanları JSON gövdede gönderin. |
+| WhatsApp Business serbest mesajı gitmedi, webhook'ta `error_code: 131047` | Müşterinin son mesajından 24 saat geçmiş; şablonla gönderin (senaryo 10). |
+| WhatsApp Business `Geçersiz WhatsApp numarası` | Alıcıyı ülke koduyla ve `+` olmadan yazın: `905551234567`. |
+| Instagram `MESSAGING_WINDOW_CLOSED` | Kişinin son mesajından 24 saat geçmiş; kişi tekrar yazana kadar yanıt verilemez. |
+| Flow API `202` döndü ama bot cevap vermedi | Yayında (active) ve API kanalına açık bir flow olmalı; bot o kişi için susturulmuş olabilir (`/flow/api/contacts/paused`). |
+| Webhook isteklerini doğrulama | WhatsApp Business / Web Chat / Instagram: `X-Webhook-Secret` = kayıttaki secret. Flow: `X-Signature` HMAC. → [Webhook'lar](docs/webhooks.md) |
 
 ## Dokümanlar
 
@@ -112,6 +127,10 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 - [Yanıt ve hata biçimleri](docs/errors.md): uçların döndürdüğü gövdeler ve hata mesajlarını okuma
 - [Rapor ve durum kodları](docs/status-codes.md): hangi gönderimin hangi uçla sorgulanacağı, SMS ve WhatsApp durum değerleri, bakiye
 - [Alt kullanıcılar](docs/subusers.md): alt kullanıcı açma, kredi ve başlık verme, güncelleme ve silme kuralları
+- [WhatsApp Business](docs/whatsapp-business.md): şablon ve serbest mesaj, 24 saat penceresi, kampanya raporları
+- [Web Chat ve Instagram](docs/webchat-instagram.md): sohbetler, mesajlar, yanıt ve kurallar
+- [Flow API kanalı](docs/flow-api.md): chatbot'u kendi uygulamanıza bağlama, imzalı callback'ler
+- [Webhook'lar](docs/webhooks.md): kayıt, doğrulama ve olay biçimleri
 
 ## Yapay zekâ asistanları
 

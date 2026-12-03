@@ -42,11 +42,19 @@ class ApiError(Exception):
 def _extract_message(body: Any) -> str:
     """Uçlar farklı hata gövdeleri döner (bkz. docs/errors.md). Okunabilir mesajı çıkarır."""
     if isinstance(body, dict):
+        # v1 uçları (WhatsApp Business, Web Chat, Instagram): {message, errors: [{field, code, message}]}
+        errors = body.get("errors")
+        if isinstance(errors, list) and errors:
+            details = "; ".join((f"{e.get('field')}: " if e.get("field") else "") + str(e.get("message")) for e in errors)
+            return f"{body.get('message') or 'Hata'} ({details})"
         for key in ("description", "message", "data"):
             if isinstance(body.get(key), str) and body[key]:
                 return body[key]
         return json.dumps(body, ensure_ascii=False)
-    return str(body)
+    text = str(body or "").strip()
+    if text.startswith("<"):
+        return "JSON olmayan yanıt (HTML); servis geçici olarak erişilemiyor olabilir, biraz sonra tekrar deneyin"
+    return text[:200] + ("…" if len(text) > 200 else "")
 
 
 def _handle(res: requests.Response) -> Any:
@@ -95,6 +103,11 @@ def normalize_phone(phone: str) -> str:
     return "+90" + digits[-10:]
 
 
+def wa_number(phone: str) -> str:
+    """WhatsApp Business numara biçimi: ülke kodu + numara, "+" olmadan: "905551234567"."""
+    return normalize_phone(phone)[1:]
+
+
 def sms_send_time(dt: datetime) -> str:
     """SMS send_time: "YYYY-MM-DD HH:mm:ss" (Türkiye saati)."""
     return dt.astimezone(ISTANBUL).strftime("%Y-%m-%d %H:%M:%S")
@@ -115,5 +128,6 @@ def run(main) -> None:
         main()
     except ApiError as e:
         print(f"\nHATA: {e}", file=sys.stderr)
-        print(json.dumps(e.body, indent=2, ensure_ascii=False), file=sys.stderr)
+        if isinstance(e.body, dict):
+            print(json.dumps(e.body, indent=2, ensure_ascii=False), file=sys.stderr)
         sys.exit(1)

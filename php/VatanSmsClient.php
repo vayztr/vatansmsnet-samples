@@ -35,6 +35,14 @@ final class ApiError extends RuntimeException
     private static function extractMessage(mixed $body): string
     {
         if (is_array($body)) {
+            // v1 uçları (WhatsApp Business, Web Chat, Instagram): {message, errors: [{field, code, message}]}
+            if (!empty($body['errors']) && is_array($body['errors'])) {
+                $details = implode('; ', array_map(
+                    fn ($e) => (!empty($e['field']) ? $e['field'] . ': ' : '') . ($e['message'] ?? ''),
+                    $body['errors']
+                ));
+                return ($body['message'] ?? 'Hata') . " ({$details})";
+            }
             foreach (['description', 'message', 'data'] as $key) {
                 if (isset($body[$key]) && is_string($body[$key]) && $body[$key] !== '') {
                     return $body[$key];
@@ -42,7 +50,11 @@ final class ApiError extends RuntimeException
             }
             return json_encode($body, JSON_UNESCAPED_UNICODE);
         }
-        return (string) $body;
+        $text = trim((string) $body);
+        if (str_starts_with($text, '<')) {
+            return 'JSON olmayan yanıt (HTML); servis geçici olarak erişilemiyor olabilir, biraz sonra tekrar deneyin';
+        }
+        return mb_strlen($text) > 200 ? mb_substr($text, 0, 200) . '…' : $text;
     }
 }
 
@@ -143,6 +155,12 @@ function normalizePhone(string $phone): string
     return '+90' . substr($digits, -10);
 }
 
+/** WhatsApp Business numara biçimi: ülke kodu + numara, "+" olmadan: "905551234567" */
+function waNumber(string $phone): string
+{
+    return substr(normalizePhone($phone), 1);
+}
+
 /** SMS send_time: "YYYY-MM-DD HH:mm:ss" (Türkiye saati) */
 function smsSendTime(DateTimeInterface $date): string
 {
@@ -171,7 +189,9 @@ function run(callable $main): void
         $main();
     } catch (ApiError $e) {
         fwrite(STDERR, "\nHATA: {$e->getMessage()}\n");
-        fwrite(STDERR, json_encode($e->body, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n");
+        if (is_array($e->body)) {
+            fwrite(STDERR, json_encode($e->body, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n");
+        }
         exit(1);
     }
 }
