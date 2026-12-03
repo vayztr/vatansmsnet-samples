@@ -2,20 +2,20 @@
 //   connect: POST /wp/login/code    -> eşleştirme kodu ve regId alır
 //            POST /wp/device/check  -> bağlantı tamamlanana kadar sorgular
 //   list   : GET  /wp/device        -> bağlı cihazları listeler
-//   logout : POST /wp/logout/:reg_id -> cihazın WhatsApp bağlantısını sonlandırır
+//   remove : DELETE /wp/delete/:reg_id -> cihazı hesaptan kaldırır
 //
 // Önemli:
 //  - Bağlantı, /wp/device/check yanıtında "is_connect": true görüldüğünde tamamlanır ve cihaz hesaba o anda
 //    kaydedilir. Kod girildikten sonra bu ucu mutlaka çağırın; çağrılmazsa cihaz listede görünmez.
-//  - Cihazı kaldırmak için /wp/logout/:reg_id kullanın. DELETE /wp/delete/:reg_id yalnızca kaydı siler,
-//    telefondaki WhatsApp bağlantısını sonlandırmaz.
+//  - DELETE /wp/delete/:reg_id cihazı hesabınızdan kaldırır, telefondaki WhatsApp bağlantısını kapatmaz.
+//    Telefonda da kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.
 //  - Gelen mesajları almak (senaryo 04) için hesapta Gelen Mesajlar paketi cihaz BAĞLANMADAN ÖNCE aktif olmalıdır.
 //  - Hesabın cihaz hakkı doluysa: "maksimum cihaz sayısına ulaşıldı, ..." hatası döner.
 //
 // Çalıştırma:
 //   node 07-whatsapp-device.js connect 05551234567   # telefonu bağlar
 //   node 07-whatsapp-device.js list
-//   node 07-whatsapp-device.js logout <reg_id>
+//   node 07-whatsapp-device.js remove <reg_id>
 import { wpRequest, normalizePhone, printJson, run } from './lib/client.js';
 
 const POLL_INTERVAL_MS = 5_000;
@@ -56,18 +56,17 @@ async function list() {
   }
 }
 
-async function logout(regId) {
-  if (!regId) throw new Error('Kullanım: node 07-whatsapp-device.js logout <reg_id>');
-  const res = await wpRequest('POST', `/wp/logout/${encodeURIComponent(regId)}`);
-  printJson('Yanıt', res);
-  // data.is_loged === true ise bağlantı sonlandırıldı; cihaz listede "bağlantı kopmuş" olarak görünür.
-  console.log(res.data?.is_loged ? '\nCihazın bağlantısı sonlandırıldı.' : '\nBağlantı sonlandırılamadı.');
+async function remove(regId) {
+  if (!regId) throw new Error('Kullanım: node 07-whatsapp-device.js remove <reg_id>');
+  const res = await wpRequest('DELETE', `/wp/delete/${encodeURIComponent(regId)}`);
+  printJson('Yanıt', res); // { data: { message: "Cihaz başarıyla silindi", is_deleted: true } }
+  console.log('\nCihaz hesaptan kaldırıldı. Telefonda da kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.');
 }
 
 run(async () => {
   const [command, arg] = process.argv.slice(2);
   if (command === 'connect') return connect(arg);
   if (command === 'list') return list();
-  if (command === 'logout') return logout(arg);
-  console.log('Kullanım: node 07-whatsapp-device.js connect <telefon> | list | logout <reg_id>');
+  if (command === 'remove') return remove(arg);
+  console.log('Kullanım: node 07-whatsapp-device.js connect <telefon> | list | remove <reg_id>');
 });

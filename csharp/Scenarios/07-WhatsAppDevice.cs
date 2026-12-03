@@ -2,20 +2,20 @@
 //   connect: POST /wp/login/code     -> eşleştirme kodu ve regId alır
 //            POST /wp/device/check   -> bağlantı tamamlanana kadar sorgular
 //   list   : GET  /wp/device         -> bağlı cihazları listeler
-//   logout : POST /wp/logout/:reg_id -> cihazın WhatsApp bağlantısını sonlandırır
+//   remove : DELETE /wp/delete/:reg_id -> cihazı hesaptan kaldırır
 //
 // Önemli:
 //  - Bağlantı, /wp/device/check yanıtında "is_connect": true görüldüğünde tamamlanır ve cihaz hesaba o anda
 //    kaydedilir. Kod girildikten sonra bu ucu mutlaka çağırın; çağrılmazsa cihaz listede görünmez.
-//  - Cihazı kaldırmak için /wp/logout/:reg_id kullanın. DELETE /wp/delete/:reg_id yalnızca kaydı siler,
-//    telefondaki WhatsApp bağlantısını sonlandırmaz.
+//  - DELETE /wp/delete/:reg_id cihazı hesabınızdan kaldırır, telefondaki WhatsApp bağlantısını kapatmaz.
+//    Telefonda da kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.
 //  - Gelen mesajları almak (senaryo 04) için hesapta Gelen Mesajlar paketi cihaz BAĞLANMADAN ÖNCE aktif olmalıdır.
 //  - Hesabın cihaz hakkı doluysa: "maksimum cihaz sayısına ulaşıldı, ..." hatası döner.
 //
 // Çalıştırma:
 //   dotnet run -- 07-whatsapp-device connect 05551234567   # telefonu bağlar
 //   dotnet run -- 07-whatsapp-device list
-//   dotnet run -- 07-whatsapp-device logout <reg_id>
+//   dotnet run -- 07-whatsapp-device remove <reg_id>
 using System.Text.Json.Nodes;
 
 namespace VatanSmsSamples.Scenarios;
@@ -29,13 +29,13 @@ public static class WhatsAppDevice
     {
         ["connect", var phone] => ConnectAsync(client, phone),
         ["list"] => ListAsync(client),
-        ["logout", var regId] => LogoutAsync(client, regId),
+        ["remove", var regId] => RemoveAsync(client, regId),
         _ => Usage(),
     };
 
     private static Task Usage()
     {
-        Console.WriteLine("Kullanım: dotnet run -- 07-whatsapp-device connect <telefon> | list | logout <reg_id>");
+        Console.WriteLine("Kullanım: dotnet run -- 07-whatsapp-device connect <telefon> | list | remove <reg_id>");
         return Task.CompletedTask;
     }
 
@@ -84,12 +84,10 @@ public static class WhatsAppDevice
         }
     }
 
-    private static async Task LogoutAsync(VatanSmsClient client, string regId)
+    private static async Task RemoveAsync(VatanSmsClient client, string regId)
     {
-        var res = await client.WpRequestAsync(HttpMethod.Post, $"/wp/logout/{Uri.EscapeDataString(regId)}");
-        Helpers.PrintJson("Yanıt", res);
-        // data.is_loged true ise bağlantı sonlandırıldı; cihaz listede "bağlantı kopmuş" olarak görünür.
-        var ok = res["data"] is JsonObject data && data["is_loged"]?.GetValue<bool>() == true;
-        Console.WriteLine(ok ? "\nCihazın bağlantısı sonlandırıldı." : "\nBağlantı sonlandırılamadı.");
+        var res = await client.WpRequestAsync(HttpMethod.Delete, $"/wp/delete/{Uri.EscapeDataString(regId)}");
+        Helpers.PrintJson("Yanıt", res); // { "data": { "message": "Cihaz başarıyla silindi", "is_deleted": true } }
+        Console.WriteLine("\nCihaz hesaptan kaldırıldı. Telefonda da kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.");
     }
 }

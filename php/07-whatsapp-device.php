@@ -3,20 +3,20 @@
 //   connect: POST /wp/login/code     -> eşleştirme kodu ve regId alır
 //            POST /wp/device/check   -> bağlantı tamamlanana kadar sorgular
 //   list   : GET  /wp/device         -> bağlı cihazları listeler
-//   logout : POST /wp/logout/:reg_id -> cihazın WhatsApp bağlantısını sonlandırır
+//   remove : DELETE /wp/delete/:reg_id -> cihazı hesaptan kaldırır
 //
 // Önemli:
 //  - Bağlantı, /wp/device/check yanıtında "is_connect": true görüldüğünde tamamlanır ve cihaz hesaba o anda
 //    kaydedilir. Kod girildikten sonra bu ucu mutlaka çağırın; çağrılmazsa cihaz listede görünmez.
-//  - Cihazı kaldırmak için /wp/logout/:reg_id kullanın. DELETE /wp/delete/:reg_id yalnızca kaydı siler,
-//    telefondaki WhatsApp bağlantısını sonlandırmaz.
+//  - DELETE /wp/delete/:reg_id cihazı hesabınızdan kaldırır, telefondaki WhatsApp bağlantısını kapatmaz.
+//    Telefonda da kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.
 //  - Gelen mesajları almak (senaryo 04) için hesapta Gelen Mesajlar paketi cihaz BAĞLANMADAN ÖNCE aktif olmalıdır.
 //  - Hesabın cihaz hakkı doluysa: "maksimum cihaz sayısına ulaşıldı, ..." hatası döner.
 //
 // Çalıştırma:
 //   php 07-whatsapp-device.php connect 05551234567   # telefonu bağlar
 //   php 07-whatsapp-device.php list
-//   php 07-whatsapp-device.php logout <reg_id>
+//   php 07-whatsapp-device.php remove <reg_id>
 require __DIR__ . '/VatanSmsClient.php';
 
 const POLL_INTERVAL_SECONDS = 5;
@@ -61,12 +61,11 @@ function listDevices(VatanSmsClient $client): void
     }
 }
 
-function logoutDevice(VatanSmsClient $client, string $regId): void
+function removeDevice(VatanSmsClient $client, string $regId): void
 {
-    $res = $client->wpRequest('POST', '/wp/logout/' . rawurlencode($regId));
-    printJson('Yanıt', $res);
-    // data.is_loged true ise bağlantı sonlandırıldı; cihaz listede "bağlantı kopmuş" olarak görünür.
-    echo !empty($res['data']['is_loged']) ? "\nCihazın bağlantısı sonlandırıldı.\n" : "\nBağlantı sonlandırılamadı.\n";
+    $res = $client->wpRequest('DELETE', '/wp/delete/' . rawurlencode($regId));
+    printJson('Yanıt', $res); // { "data": { "message": "Cihaz başarıyla silindi", "is_deleted": true } }
+    echo "\nCihaz hesaptan kaldırıldı. Telefonda da kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.\n";
 }
 
 run(function () use ($argv) {
@@ -76,7 +75,7 @@ run(function () use ($argv) {
     match (true) {
         $command === 'connect' && $arg !== null => connectDevice($client, $arg),
         $command === 'list' => listDevices($client),
-        $command === 'logout' && $arg !== null => logoutDevice($client, $arg),
-        default => print("Kullanım: php 07-whatsapp-device.php connect <telefon> | list | logout <reg_id>\n"),
+        $command === 'remove' && $arg !== null => removeDevice($client, $arg),
+        default => print("Kullanım: php 07-whatsapp-device.php connect <telefon> | list | remove <reg_id>\n"),
     };
 });

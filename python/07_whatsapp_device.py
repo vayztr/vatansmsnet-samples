@@ -3,20 +3,20 @@
   connect: POST /wp/login/code     -> eşleştirme kodu ve regId alır
            POST /wp/device/check   -> bağlantı tamamlanana kadar sorgular
   list   : GET  /wp/device         -> bağlı cihazları listeler
-  logout : POST /wp/logout/:reg_id -> cihazın WhatsApp bağlantısını sonlandırır
+  remove : DELETE /wp/delete/:reg_id -> cihazı hesaptan kaldırır
 
 Önemli:
  - Bağlantı, /wp/device/check yanıtında "is_connect": true görüldüğünde tamamlanır ve cihaz hesaba o anda
    kaydedilir. Kod girildikten sonra bu ucu mutlaka çağırın; çağrılmazsa cihaz listede görünmez.
- - Cihazı kaldırmak için /wp/logout/:reg_id kullanın. DELETE /wp/delete/:reg_id yalnızca kaydı siler,
-   telefondaki WhatsApp bağlantısını sonlandırmaz.
+ - DELETE /wp/delete/:reg_id cihazı hesabınızdan kaldırır, telefondaki WhatsApp bağlantısını kapatmaz.
+   Telefonda da kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.
  - Gelen mesajları almak (senaryo 04) için hesapta Gelen Mesajlar paketi cihaz BAĞLANMADAN ÖNCE aktif olmalıdır.
  - Hesabın cihaz hakkı doluysa: "maksimum cihaz sayısına ulaşıldı, ..." hatası döner.
 
 Çalıştırma:
   python 07_whatsapp_device.py connect 05551234567   # telefonu bağlar
   python 07_whatsapp_device.py list
-  python 07_whatsapp_device.py logout <reg_id>
+  python 07_whatsapp_device.py remove <reg_id>
 """
 import sys
 import time
@@ -26,7 +26,7 @@ from vatansms_client import normalize_phone, print_json, run, wp_request
 
 POLL_INTERVAL_SECONDS = 5
 MAX_WAIT_SECONDS = 3 * 60
-USAGE = "Kullanım: python 07_whatsapp_device.py connect <telefon> | list | logout <reg_id>"
+USAGE = "Kullanım: python 07_whatsapp_device.py connect <telefon> | list | remove <reg_id>"
 
 
 def connect(phone_arg: str) -> None:
@@ -61,12 +61,11 @@ def list_devices() -> None:
               f"ad: {d.get('push_name') or '-'}  durum: {status}")
 
 
-def logout(reg_id: str) -> None:
-    res = wp_request("POST", f"/wp/logout/{quote(reg_id, safe='')}")
-    print_json("Yanıt", res)
-    # data.is_loged True ise bağlantı sonlandırıldı; cihaz listede "bağlantı kopmuş" olarak görünür.
-    ok = isinstance(res.get("data"), dict) and res["data"].get("is_loged")
-    print("\nCihazın bağlantısı sonlandırıldı." if ok else "\nBağlantı sonlandırılamadı.")
+def remove(reg_id: str) -> None:
+    res = wp_request("DELETE", f"/wp/delete/{quote(reg_id, safe='')}")
+    print_json("Yanıt", res)  # {"data": {"message": "Cihaz başarıyla silindi", "is_deleted": true}}
+    print("\nCihaz hesaptan kaldırıldı. Telefonda da kapatmak için: "
+          "WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.")
 
 
 def main() -> None:
@@ -76,8 +75,8 @@ def main() -> None:
         connect(args[1])
     elif command == "list":
         list_devices()
-    elif command == "logout" and len(args) > 1:
-        logout(args[1])
+    elif command == "remove" and len(args) > 1:
+        remove(args[1])
     else:
         print(USAGE)
 

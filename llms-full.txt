@@ -228,8 +228,8 @@ Numbers on the blacklist are not sent to. The list belongs to the user of the AP
 - `POST /wp/device/check` `{"reg_id":"<regId>","phone":"+905551234567"}` → `{"status":200,"data":{"is_connect":true|false,"message":"...","data":{...device...}}}`.
   Poll every few seconds until `data.is_connect == true`. Pairing completes — and the device is registered to the account — only when this endpoint sees `is_connect: true`. If you never call it, the device never appears in `/wp/device`.
 - `GET /wp/device` — list (see above).
-- `POST /wp/logout/:reg_id` → `{"status":200,"data":{"message":"...","is_loged":true}}` (`is_loged: true` = logout succeeded). Use this to unlink a device.
-  `DELETE /wp/delete/:reg_id` only deletes the record and does NOT end the WhatsApp session on the phone.
+- `DELETE /wp/delete/:reg_id` → `{"status":200,"data":{"message":"Cihaz başarıyla silindi","is_deleted":true}}` — removes the device from the account.
+  It does NOT end the WhatsApp session on the phone; the user does that on the phone: WhatsApp > Linked devices > the device > Log out.
 - The "Gelen Mesajlar" package must be active BEFORE the device is connected for incoming messages to be received.
 
 ## 6. Common mistakes
@@ -254,7 +254,7 @@ Numbers on the blacklist are not sent to. The list belongs to the user of the AP
 | SMS report endpoints return `record not found` | They only accept the main account's key |
 | `report/between` misses sends | Its input dates are UTC; returned dates are Türkiye time |
 | WhatsApp message stuck in `state: 4` | Not final yet; keep polling |
-| Device deleted but still linked on the phone | Use `POST /wp/logout/:reg_id`, not `DELETE /wp/delete/:reg_id` |
+| Device deleted but still linked on the phone | `DELETE /wp/delete/:reg_id` only removes it from the account; log out on the phone (WhatsApp > Linked devices > Log out) |
 | Code entered but device not listed | Call `POST /wp/device/check` until `is_connect: true` |
 | Blacklist add → `veri/veriler bulunamadı` | Send the number with country code |
 

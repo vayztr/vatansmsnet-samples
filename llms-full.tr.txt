@@ -224,8 +224,8 @@ Kara listedeki numaralara gönderim yapılmaz. Liste API anahtarının ait oldu�
 - `POST /wp/device/check` `{"reg_id":"<regId>","phone":"+905551234567"}` → `{"status":200,"data":{"is_connect":true|false,"message":"...","data":{...cihaz...}}}`.
   `data.is_connect == true` olana kadar birkaç saniyede bir sorgulayın. Eşleşme ve cihazın hesaba kaydı YALNIZCA bu uç `is_connect: true` gördüğünde gerçekleşir; çağrılmazsa cihaz `/wp/device` listesinde görünmez.
 - `GET /wp/device`: liste (yukarıya bakın).
-- `POST /wp/logout/:reg_id` → `{"status":200,"data":{"message":"...","is_loged":true}}` (`is_loged: true` = bağlantı sonlandırıldı). Cihazı ayırmak için bunu kullanın.
-  `DELETE /wp/delete/:reg_id` yalnızca kaydı siler, telefondaki WhatsApp bağlantısını SONLANDIRMAZ.
+- `DELETE /wp/delete/:reg_id` → `{"status":200,"data":{"message":"Cihaz başarıyla silindi","is_deleted":true}}`: cihazı hesaptan kaldırır.
+  Telefondaki WhatsApp bağlantısını KAPATMAZ; kullanıcı bunu telefonda yapar: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.
 - Gelen mesajların alınması için "Gelen Mesajlar" paketi cihaz BAĞLANMADAN ÖNCE aktif olmalıdır.
 
 ## 6. Sık yapılan hatalar
@@ -250,7 +250,7 @@ Kara listedeki numaralara gönderim yapılmaz. Liste API anahtarının ait oldu�
 | SMS rapor uçları `record not found` | Yalnızca ana hesap anahtarı kabul edilir |
 | `report/between` gönderimleri getirmiyor | Girdi tarihleri UTC'dir; dönen tarihler Türkiye saatidir |
 | WhatsApp mesajı `state: 4`'te kalıyor | Henüz kesinleşmedi; sorgulamaya devam edin |
-| Cihaz silindi ama telefonda bağlı | `DELETE /wp/delete/:reg_id` değil `POST /wp/logout/:reg_id` kullanın |
+| Cihaz silindi ama telefonda bağlı | `DELETE /wp/delete/:reg_id` yalnızca hesaptan kaldırır; telefonda çıkış yapın (WhatsApp > Bağlı cihazlar > Çıkış yap) |
 | Kod girildi ama cihaz listede yok | `is_connect: true` olana kadar `POST /wp/device/check` çağırın |
 | Kara listeye ekleme → `veri/veriler bulunamadı` | Numarayı ülke koduyla gönderin |
 
