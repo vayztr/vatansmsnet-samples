@@ -14,6 +14,7 @@ To have an AI assistant build a VatanSMS integration, give it the single-file fu
 - [Number and date formats](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/formats.md): phone, send_time / send_date, message type, İYS, opt-out link
 - [Responses and errors](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/errors.md): response bodies and how to read error messages
 - [Reports and status codes](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/status-codes.md): which id is queried where, SMS/WhatsApp states, balance
+- [Sub-users](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/subusers.md): create, list, update and delete sub-accounts; credit and sender rules
 
 ## Sample code
 
@@ -33,4 +34,4 @@ To have an AI assistant build a VatanSMS integration, give it the single-file fu
 
 ## Optional
 
-- [API documentation](https://docs.vatansms.net/): endpoints without samples in this repo (e.g. sub-users)
+- [API documentation](https://docs.vatansms.net/): general API documentation

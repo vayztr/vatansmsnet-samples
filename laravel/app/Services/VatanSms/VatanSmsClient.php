@@ -192,6 +192,57 @@ class VatanSmsClient
         return $this->decode($this->wp()->get('/wp/device'))['data'] ?? [];
     }
 
+    // -------------------------------------------------------- Alt kullanıcı
+
+    /** Alt kullanıcılar (yoksa boş dizi). */
+    public function subUsers(): array
+    {
+        return $this->decode($this->wp()->get('/subuser'))['data'] ?? [];
+    }
+
+    public function subUser(int $id): array
+    {
+        return $this->decode($this->wp()->get("/subuser/{$id}"))['data'];
+    }
+
+    /**
+     * Alt kullanıcı oluşturur ve id'sini döndürür (API id döndürmediği için listeden username ile bulunur).
+     *
+     * sms_credit_limit / wp_credit_limit ana hesaptan düşülür; senders = ana hesabın başlık id'leri.
+     *
+     * @param  array{name: string, surname: string, username: string, password: string, phone: string, email: string, sms_credit_limit?: int, wp_credit_limit?: int, senders?: int[]}  $data
+     */
+    public function createSubUser(array $data): int
+    {
+        $data['phone'] = Format::phone($data['phone']);
+        $this->decode($this->wp()->post('/subuser', $data));
+
+        foreach ($this->subUsers() as $user) {
+            if ($user['username'] === $data['username']) {
+                return (int) $user['id'];
+            }
+        }
+
+        throw new VatanSmsException(404, 'Oluşturulan alt kullanıcı listede bulunamadı.');
+    }
+
+    /**
+     * Tam güncelleme: name, surname, username, phone, email her seferinde gönderilmelidir.
+     * senders alt kullanıcının başlıklarını TAMAMEN değiştirir (ana hesap başlık id'leri).
+     */
+    public function updateSubUser(int $id, array $data): array
+    {
+        $data['phone'] = Format::phone($data['phone']);
+
+        return $this->decode($this->wp()->put("/subuser/{$id}", $data))['data'];
+    }
+
+    /** Alt kullanıcıyı siler; kalan krediler ana hesaba iade edilir. */
+    public function deleteSubUser(int $id): string
+    {
+        return (string) $this->decode($this->wp()->delete("/subuser/{$id}"))['data'];
+    }
+
     // ------------------------------------------------------------- internals
 
     private function smsPost(string $path, array $payload): array

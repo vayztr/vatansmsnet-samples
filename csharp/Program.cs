@@ -19,6 +19,7 @@ var scenarios = new Dictionary<string, Func<VatanSmsClient, string[], Task>>
     ["06-whatsapp-sms-fallback"] = WhatsAppSmsFallback.RunAsync,
     ["07-whatsapp-device"] = WhatsAppDevice.RunAsync,
     ["08-blacklist"] = Blacklist.RunAsync,
+    ["09-subusers"] = SubUsers.RunAsync,
 };
 
 if (args.Length == 0 || !scenarios.TryGetValue(args[0], out var scenario))

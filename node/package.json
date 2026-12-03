@@ -10,6 +10,11 @@
     "appointment-reminder": "node 02b-sms-appointment-reminder.js",
     "sms-campaign": "node 03a-sms-campaign.js",
     "whatsapp-campaign": "node 03b-whatsapp-campaign-with-file.js",
-    "inbox": "node 04-whatsapp-inbox.js"
+    "inbox": "node 04-whatsapp-inbox.js",
+    "reports": "node 05-reports-and-balance.js",
+    "fallback": "node 06-whatsapp-sms-fallback.js",
+    "device": "node 07-whatsapp-device.js",
+    "blacklist": "node 08-blacklist.js",
+    "subusers": "node 09-subusers.js"
   }
 }

@@ -30,6 +30,7 @@ baştan sona uygular. Kodu kopyalayıp kendi projenize uyarlayabilirsiniz.
 | 06 | **WhatsApp → SMS yedekli gönderim**: WhatsApp'a ulaşmayan numaralara SMS | `/bulk/wp/nton` → `/reports` → `/api/v1/NtoN` | [▶](node/06-whatsapp-sms-fallback.js) | [▶](python/06_whatsapp_sms_fallback.py) | [▶](php/06-whatsapp-sms-fallback.php) | [▶](csharp/Scenarios/06-WhatsAppSmsFallback.cs) |
 | 07 | **WhatsApp cihaz bağlama**: eşleştirme kodu, bağlantı kontrolü, cihaz listesi, cihazı kaldırma | `/wp/login/code`, `/wp/device/check`, `/wp/device`, `/wp/delete/:reg_id` | [▶](node/07-whatsapp-device.js) | [▶](python/07_whatsapp_device.py) | [▶](php/07-whatsapp-device.php) | [▶](csharp/Scenarios/07-WhatsAppDevice.cs) |
 | 08 | **Kara liste**: numara ekleme, listeleme, çıkarma | `/api/v1/add/blacklist`, `/api/v1/blacklists`, `/api/v1/delete/blacklist` | [▶](node/08-blacklist.js) | [▶](python/08_blacklist.py) | [▶](php/08-blacklist.php) | [▶](csharp/Scenarios/08-Blacklist.cs) |
+| 09 | **Alt kullanıcı yönetimi**: bayi / şube hesabı açma, başlık ve kredi verme, güncelleme, silme | `/subuser`, `/subuser/:id` | [▶](node/09-subusers.js) | [▶](python/09_subusers.py) | [▶](php/09-subusers.php) | [▶](csharp/Scenarios/09-SubUsers.cs) |
 
 ## Başlamadan önce
 
@@ -61,7 +62,8 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 
 > Örnekler **gerçek gönderim yapar** ve kredi harcar. Mesajlar `.env` dosyasındaki `TEST_PHONE` numarasına gider.
 > İstisnalar: 02b SMS'i ileri tarihe planlar ve hemen iptal eder (kredi iade edilir); 05 yalnızca okuma yapar;
-> 08 varsayılan olarak uydurma bir numarayı kara listeye ekleyip tekrar siler.
+> 08 varsayılan olarak uydurma bir numarayı kara listeye ekleyip tekrar siler; 09 bir deneme alt kullanıcısı
+> oluşturup sonunda siler (varsayılan kredi limiti 0).
 
 ## En sık yapılan hatalar
 
@@ -85,6 +87,9 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 | Cihaz silindi ama telefonda hâlâ bağlı görünüyor | `DELETE /wp/delete/:reg_id` cihazı hesaptan kaldırır, telefondaki bağlantıyı kapatmaz. Telefonda: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap. |
 | Kod girildi ama cihaz listede yok | Eşleştirme `/wp/device/check` yanıtında `is_connect: true` görüldüğünde tamamlanır; bu ucu çağırın. |
 | Kara listeye ekleme `veri/veriler bulunamadı` dönüyor | Numarayı ülke koduyla gönderin: `+905551234567`. |
+| Alt kullanıcı oluştu ama id dönmedi | `POST /subuser` id döndürmez; `GET /subuser` listesinden `username` ile bulun. |
+| Alt kullanıcıyı güncelleyince başlıkları silindi | `PUT /subuser/:id` başlıkları `senders` listesiyle tamamen değiştirir; korunacak tüm başlıkları ana hesap id'leriyle gönderin. → [Alt kullanıcılar](docs/subusers.md) |
+| Alt kullanıcı alanları query string ile gönderildi ama dikkate alınmadı | `/subuser` uçlarında alanları JSON gövdede gönderin. |
 
 ## Dokümanlar
 
@@ -92,6 +97,7 @@ cp .env.example .env     # VATANSMS_API_KEY ve TEST_PHONE değerlerini doldurun
 - [Numara ve tarih biçimleri](docs/formats.md): telefon, `send_time` / `send_date`, karakter tipi, ret linki
 - [Yanıt ve hata biçimleri](docs/errors.md): uçların döndürdüğü gövdeler ve hata mesajlarını okuma
 - [Rapor ve durum kodları](docs/status-codes.md): hangi gönderimin hangi uçla sorgulanacağı, SMS ve WhatsApp durum değerleri, bakiye
+- [Alt kullanıcılar](docs/subusers.md): alt kullanıcı açma, kredi ve başlık verme, güncelleme ve silme kuralları
 
 ## Yapay zekâ asistanları
 

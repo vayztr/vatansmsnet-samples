@@ -232,6 +232,28 @@ Numbers on the blacklist are not sent to. The list belongs to the user of the AP
   It does NOT end the WhatsApp session on the phone; the user does that on the phone: WhatsApp > Linked devices > the device > Log out.
 - The "Gelen Mesajlar" package must be active BEFORE the device is connected for incoming messages to be received.
 
+### Sub-users (reseller / branch accounts)
+
+Auth: `X-Api-Key` header. All fields go in the **JSON body**; query-string fields (`/subuser?name=...`) are ignored.
+
+- `POST /subuser` body: `{"name","surname","username","password","phone":"+905551234567","email","sms_credit_limit":0,"wp_credit_limit":0,"senders":[16428]}`
+  - Required: name, surname, username (max 50; Turkish chars simplified, spaces removed), password (sub-user's panel login), phone (WITH country code), email.
+  - phone and email must be unique across the whole system.
+  - `sms_credit_limit` / `wp_credit_limit` are DEDUCTED from the main account and given to the sub-user.
+  - `senders`: the MAIN account's sender ids (`id` from `POST /api/v1/senders`).
+  - Response `{"status":200,"data":"işlem başarılı"}` — NO id is returned; find it via `GET /subuser` by `username`.
+  - Errors: `en fazla 200 adet alt kullanıcı oluşturabilirsiniz` (max 200), `bu telefon ve email ile altkullanıcı oluşturamazsınız` (phone/email taken),
+    `sms veya whatsapp kredi limitlerinizi kontrol edip tekrar deneyiniz` (not enough credit), `bu id ile ilgili herhangi bir kullanıcı adı bulunamadı` (bad sender id).
+- `GET /subuser` → `{"status":200,"data":[{"id","name","surname","username","phone","email","sms_credit","wp_credit","sendername":[...]}]}`; `data` is null when there are none.
+  `GET /subuser/:id` → same item. `sms_credit`/`wp_credit` = remaining credit.
+  `sendername` holds the ids of the sub-user's own (copied) sender records — NOT the main account's sender ids; never send them back in `senders`.
+- `PUT /subuser/:id` body: `{"name","surname","username","phone","email","senders":[...]}` — FULL update: send all five fields every time.
+  `senders` REPLACES the sub-user's senders entirely; an empty or missing list removes ALL of them. Keep the main-account sender ids you assigned on your side.
+  Credits and password are not changed by this endpoint. Response `data` = the updated user.
+- `DELETE /subuser/:id` → `{"status":200,"data":"Alt kullanıcıya ait tüm veriler silindi. X adet whatsapp kredisi, Y sms adet kredisi ana hesaba eklendi. "}` — remaining credits return to the main account.
+- New sub-users start with all panel permissions off; grant them in the panel (Alt Kullanıcılar).
+- Sub-users have their own credit, their own sender names (only those assigned) and their own blacklist; SMS report endpoints accept only the main account key.
+
 ## 6. Common mistakes
 
 | Symptom | Cause / Fix |
@@ -257,6 +279,9 @@ Numbers on the blacklist are not sent to. The list belongs to the user of the AP
 | Device deleted but still linked on the phone | `DELETE /wp/delete/:reg_id` only removes it from the account; log out on the phone (WhatsApp > Linked devices > Log out) |
 | Code entered but device not listed | Call `POST /wp/device/check` until `is_connect: true` |
 | Blacklist add → `veri/veriler bulunamadı` | Send the number with country code |
+| Sub-user created but no id returned | `POST /subuser` returns no id; find it in `GET /subuser` by `username` |
+| Sub-user lost its senders after update | `PUT /subuser/:id` replaces senders with the `senders` list; send all main-account sender ids to keep |
+| Sub-user fields sent as query string are ignored | Send `/subuser` fields in the JSON body |
 
 ## 7. Recommended client design
 

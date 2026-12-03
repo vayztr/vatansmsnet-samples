@@ -67,9 +67,16 @@ $client->smsReport($smsId);                 // numara bazında SMS sonucu (statu
 $client->whatsAppReport($reportId);         // numara bazında WhatsApp sonucu (state: 1..5)
 $client->smsCredit(); $client->whatsAppCredit();
 $client->addToBlacklist('05551234567');     // ülke kodu otomatik eklenir
+
+// Alt kullanıcı (bayi / şube). Kredi limitleri ana hesaptan düşülür; senders = ana hesabın başlık id'leri.
+$id = $client->createSubUser([
+    'name' => 'Kadıköy', 'surname' => 'Şubesi', 'username' => 'kadikoy_sube', 'password' => '...',
+    'phone' => '05551234567', 'email' => 'kadikoy@firma.com', 'sms_credit_limit' => 1000, 'senders' => [16428],
+]);
+$client->deleteSubUser($id);                // kalan kredi ana hesaba iade edilir
 ```
 
-Durum kodları: [docs/status-codes.md](../docs/status-codes.md)
+Durum kodları: [docs/status-codes.md](../docs/status-codes.md) · Alt kullanıcı kuralları: [docs/subusers.md](../docs/subusers.md)
 
 `OrderShipped` bildirimi `ShouldQueue` olduğu için kuyrukta gönderilir. Kuyruğu çalıştırmayı unutmayın:
 `php artisan queue:work`.

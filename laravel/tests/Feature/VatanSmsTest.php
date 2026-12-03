@@ -168,4 +168,32 @@ class VatanSmsTest extends TestCase
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/api/v1/add/blacklist')
             && $r['phone'] === '+905551234567');
     }
+
+    public function test_create_sub_user_sends_json_body_and_returns_id(): void
+    {
+        Http::fake([
+            'api.vatansms.net/subuser' => Http::sequence()
+                ->push(['status' => 200, 'data' => 'işlem başarılı'])
+                ->push(['status' => 200, 'data' => [['id' => 5821, 'username' => 'kadikoy_sube']]]),
+        ]);
+
+        $id = app(VatanSmsClient::class)->createSubUser([
+            'name' => 'Kadıköy', 'surname' => 'Şubesi', 'username' => 'kadikoy_sube', 'password' => 'x!7a',
+            'phone' => '0555 123 45 67', 'email' => 'k@example.com', 'senders' => [16428],
+        ]);
+
+        $this->assertSame(5821, $id);
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subuser')
+            && $r->hasHeader('X-Api-Key', 'test-key')
+            && $r['phone'] === '+905551234567' && $r['senders'] === [16428]
+            && ! str_contains($r->url(), '?'));
+    }
+
+    public function test_delete_sub_user_returns_message(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 200, 'data' => 'Alt kullanıcıya ait tüm veriler silindi. '])]);
+
+        $this->assertStringStartsWith('Alt kullanıcıya', app(VatanSmsClient::class)->deleteSubUser(5821));
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/subuser/5821'));
+    }
 }

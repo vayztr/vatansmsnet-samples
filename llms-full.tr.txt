@@ -228,6 +228,28 @@ Kara listedeki numaralara gönderim yapılmaz. Liste API anahtarının ait oldu�
   Telefondaki WhatsApp bağlantısını KAPATMAZ; kullanıcı bunu telefonda yapar: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.
 - Gelen mesajların alınması için "Gelen Mesajlar" paketi cihaz BAĞLANMADAN ÖNCE aktif olmalıdır.
 
+### Alt kullanıcılar (bayi / şube hesapları)
+
+Kimlik doğrulama: `X-Api-Key` header'ı. Tüm alanlar **JSON gövdede** gönderilir; query string alanları (`/subuser?name=...`) dikkate alınmaz.
+
+- `POST /subuser` gövde: `{"name","surname","username","password","phone":"+905551234567","email","sms_credit_limit":0,"wp_credit_limit":0,"senders":[16428]}`
+  - Zorunlu: name, surname, username (en fazla 50; Türkçe karakterler sadeleşir, boşluklar silinir), password (alt kullanıcının panel şifresi), phone (ÜLKE KODUYLA), email.
+  - phone ve email sistem genelinde benzersiz olmalıdır.
+  - `sms_credit_limit` / `wp_credit_limit` ana hesaptan DÜŞÜLÜP alt kullanıcıya verilir.
+  - `senders`: ANA hesabın başlık id'leri (`POST /api/v1/senders` yanıtındaki `id`).
+  - Yanıt `{"status":200,"data":"işlem başarılı"}`: id DÖNMEZ; `GET /subuser` listesinden `username` ile bulun.
+  - Hatalar: `en fazla 200 adet alt kullanıcı oluşturabilirsiniz`, `bu telefon ve email ile altkullanıcı oluşturamazsınız`,
+    `sms veya whatsapp kredi limitlerinizi kontrol edip tekrar deneyiniz`, `bu id ile ilgili herhangi bir kullanıcı adı bulunamadı` (geçersiz başlık id'si).
+- `GET /subuser` → `{"status":200,"data":[{"id","name","surname","username","phone","email","sms_credit","wp_credit","sendername":[...]}]}`; alt kullanıcı yoksa `data` null.
+  `GET /subuser/:id` → aynı öğe. `sms_credit`/`wp_credit` = kalan kredi.
+  `sendername` alt kullanıcının kendi (kopyalanmış) başlık kayıtlarının id'leridir; ana hesabın başlık id'leri DEĞİLDİR, `senders`'a geri göndermeyin.
+- `PUT /subuser/:id` gövde: `{"name","surname","username","phone","email","senders":[...]}`: TAM güncelleme, beş alan her seferinde gönderilir.
+  `senders` alt kullanıcının başlıklarını TAMAMEN değiştirir; boş ya da eksik liste TÜM başlıkları kaldırır. Verdiğiniz ana hesap başlık id'lerini kendi tarafınızda saklayın.
+  Kredi ve şifre bu uçla değişmez. Yanıt `data` = güncellenmiş kullanıcı.
+- `DELETE /subuser/:id` → `{"status":200,"data":"Alt kullanıcıya ait tüm veriler silindi. X adet whatsapp kredisi, Y sms adet kredisi ana hesaba eklendi. "}`: kalan kredi ana hesaba döner.
+- Yeni alt kullanıcının panel yetkileri kapalı başlar; panelde Alt Kullanıcılar bölümünden verin.
+- Alt kullanıcının kendi kredisi, yalnızca kendisine verilen başlıkları ve kendi kara listesi vardır; SMS rapor uçları yalnızca ana hesap anahtarını kabul eder.
+
 ## 6. Sık yapılan hatalar
 
 | Belirti | Sebep / Çözüm |
@@ -253,6 +275,9 @@ Kara listedeki numaralara gönderim yapılmaz. Liste API anahtarının ait oldu�
 | Cihaz silindi ama telefonda bağlı | `DELETE /wp/delete/:reg_id` yalnızca hesaptan kaldırır; telefonda çıkış yapın (WhatsApp > Bağlı cihazlar > Çıkış yap) |
 | Kod girildi ama cihaz listede yok | `is_connect: true` olana kadar `POST /wp/device/check` çağırın |
 | Kara listeye ekleme → `veri/veriler bulunamadı` | Numarayı ülke koduyla gönderin |
+| Alt kullanıcı oluştu ama id dönmedi | `POST /subuser` id döndürmez; `GET /subuser` listesinden `username` ile bulun |
+| Güncellemeden sonra alt kullanıcının başlıkları gitti | `PUT /subuser/:id` başlıkları `senders` listesiyle değiştirir; korunacak tüm ana hesap başlık id'lerini gönderin |
+| Query string ile gönderilen alt kullanıcı alanları dikkate alınmadı | `/subuser` alanlarını JSON gövdede gönderin |
 
 ## 7. Önerilen istemci yapısı
 
