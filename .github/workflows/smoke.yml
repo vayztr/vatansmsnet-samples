@@ -1,0 +1,81 @@
+name: Smoke (canlı API)
+
+# Örnekleri her gece gerçek API'ye karşı çalıştırır; API'de bir değişiklik örnekleri bozarsa ilk biz görürüz.
+# Yalnızca gönderim yapmayan senaryolar çalışır:
+#   00 - kurulum kontrolü (salt okunur)
+#   02b - SMS'i ileri tarihe planlar ve hemen iptal eder (kredi iade edilir, mesaj gönderilmez)
+#
+# Gerekli repo secret'ları (Settings > Secrets and variables > Actions):
+#   VATANSMS_API_KEY  - test hesabının API anahtarı
+#   VATANSMS_SENDER   - test hesabının onaylı başlığı
+#   TEST_PHONE        - planlanıp iptal edilecek SMS'in numarası
+on:
+  schedule:
+    - cron: "0 4 * * *" # her gün 07:00 (Türkiye)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke
+  cancel-in-progress: false
+
+env:
+  VATANSMS_API_KEY: ${{ secrets.VATANSMS_API_KEY }}
+  VATANSMS_SENDER: ${{ secrets.VATANSMS_SENDER }}
+  TEST_PHONE: ${{ secrets.TEST_PHONE }}
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    # Fork'lardan gelen çalıştırmalarda secret bulunmaz; bu durumda iş atlanır.
+    if: github.repository == 'vayztr/vatansmsnet-samples'
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # aynı hesapta istekleri sırayla çalıştır
+      matrix:
+        lang: [node, python, php, csharp]
+    steps:
+      - uses: actions/checkout@v4
+
+      - if: matrix.lang == 'node'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - if: matrix.lang == 'python'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: matrix.lang == 'php'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl
+      - if: matrix.lang == 'csharp'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Run 00 and 02b
+        run: |
+          set -euo pipefail
+          case "${{ matrix.lang }}" in
+            node)
+              cd node
+              node 00-check-setup.js
+              node 02b-sms-appointment-reminder.js ;;
+            python)
+              cd python
+              pip install -q -r requirements.txt
+              python 00_check_setup.py
+              python 02b_sms_appointment_reminder.py ;;
+            php)
+              cd php
+              php 00-check-setup.php
+              php 02b-sms-appointment-reminder.php ;;
+            csharp)
+              cd csharp
+              dotnet run -- 00-check-setup
+              dotnet run -- 02b-sms-appointment-reminder ;;
+          esac

@@ -1,0 +1,15 @@
+{
+  "name": "vatansmsnet-samples-node",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "check-setup": "node 00-check-setup.js",
+    "otp": "node 01-otp.js",
+    "order-notification": "node 02a-whatsapp-order-notification.js",
+    "appointment-reminder": "node 02b-sms-appointment-reminder.js",
+    "sms-campaign": "node 03a-sms-campaign.js",
+    "whatsapp-campaign": "node 03b-whatsapp-campaign-with-file.js",
+    "inbox": "node 04-whatsapp-inbox.js"
+  }
+}

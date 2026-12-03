@@ -1,0 +1,77 @@
+name: CI
+
+# Her push ve PR'da örneklerin derlendiğini ve Laravel testlerinin geçtiğini doğrular.
+# Gerçek API'ye istek atmaz, secret gerektirmez.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Syntax check
+        working-directory: node
+        run: for f in lib/*.js *.js; do node --check "$f"; done
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install & compile
+        working-directory: python
+        run: |
+          pip install -r requirements.txt
+          python -m py_compile *.py
+
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.1"
+          extensions: curl
+      - name: Lint
+        working-directory: php
+        run: for f in *.php; do php -l "$f"; done
+
+  csharp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build
+        working-directory: csharp
+        run: dotnet build -warnaserror
+
+  laravel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: curl, mbstring, pdo_sqlite
+      - name: Install
+        working-directory: laravel
+        run: |
+          composer install --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+      - name: Test (Http::fake, API'ye istek atmaz)
+        working-directory: laravel
+        run: php artisan test

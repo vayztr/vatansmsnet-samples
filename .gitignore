@@ -1,0 +1,28 @@
+.env
+*.log
+
+# PHP
+/php/vendor/
+
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+
+# Örneklerin indirdiği medya dosyaları
+downloads/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/

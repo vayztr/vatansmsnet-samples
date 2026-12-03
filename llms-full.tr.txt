@@ -1,0 +1,176 @@
+# VatanSMS.Net API: Yapay Zekâ Asistanları İçin Referans
+
+> Bu dosya, VatanSMS.Net SMS ve WhatsApp API'sini bir projeye entegre ederken yapay zekâ kod
+> asistanlarına (ChatGPT, Gemini, Cursor, Copilot …) bağlam olarak verilmek üzere hazırlanmıştır.
+> İçerikteki her davranış API'nin bugünkü çalışma şekline göre doğrulanmıştır.
+> Burada olmayan uçlar için https://docs.vatansms.net/ adresine bakın; uç uydurmayın.
+> İngilizce sürüm (yapay zekâ araçları için önerilir): llms-full.txt
+
+Asistan için kurallar:
+- Yalnızca bu dosyada tanımlı uçları, alan adlarını ve biçimleri kullan. Alan adlarını tahmin etme.
+- API anahtarını koda gömme; ortam değişkeninden / yapılandırmadan oku. Anahtarı istemci tarafına (tarayıcı, mobil) koyma.
+- "Sık yapılan hatalar" bölümündeki tuzakları kodda baştan çöz.
+
+## 1. Temel bilgiler
+
+- Base URL: `https://api.vatansms.net`
+- Tüm istek ve yanıtlar JSON (WhatsApp önizleme ucu ayrıca multipart/form-data kabul eder).
+- API anahtarı: Panel > Sistem > Api Entegrasyonu (yalnızca ana hesapta görünür).
+- Örnek kodlar: https://github.com/vayztr/vatansmsnet-samples (Node.js, Python, PHP, C#, Laravel)
+
+## 2. Kimlik doğrulama (EN ÖNEMLİ KURAL)
+
+Aynı API anahtarı iki farklı yerde gönderilir:
+
+| Uç grubu | Anahtar nerede? |
+|---|---|
+| SMS: `/api/v1/*` | JSON gövdede `"api_key": "..."` alanı. **Header yeterli değildir; gövdede yoksa 400 döner.** |
+| WhatsApp: `/bulk/*`, `/wp/*`, `/whatsapp/*` | `X-Api-Key: ...` header'ı |
+
+- WhatsApp uçlarında `Authorization` header'ı GÖNDERME: gönderilirse JWT olarak yorumlanır ve `X-Api-Key` dikkate alınmaz (401).
+- Kimlik doğrulama hatası: HTTP 401, gövde `{"message":"Unauthorized"}`.
+- 1 Nisan 2026 ve sonrasında açılan hesaplarda SMS API'yi kullanmak için e-imza/mobil imza bir kez bağlanmış olmalıdır. Aksi halde 401:
+  `{"message":"E-imza cihazı bulunamadı veya geçersiz. Lütfen e-imzanızı bir kereliğine bağlayınız."}`
+- Hesapta izinli IP listesi tanımlıysa diğer IP'lerden gönderim `ip adresi izin verilmedi` hatası verir.
+
+## 3. Biçimler
+
+### Telefon numarası
+Her yerde E.164 kullan: `+905551234567`. Türkiye numarası normalize etme fonksiyonu:
+rakam dışını sil, son 10 haneyi al, başına `+90` ekle.
+
+- SMS uçları: her biçimi kabul eder (son 10 hane alınır, `+90` eklenir) → SMS API yalnızca Türkiye numaralarına gönderir.
+- `/bulk/preview/wp`: yalnızca `+` ile başlayan numaralar geçerlidir. `905551234567` hata VERMEZ, sessizce geçersiz sayılır.
+- `/bulk/wp/nton`: `+905551234567` veya `905551234567` (ülke kodu zorunlu).
+
+### Tarih
+| Alan | Biçim | Örnek |
+|---|---|---|
+| SMS `send_time` | `YYYY-MM-DD HH:mm:ss`, her zaman Türkiye saati (UTC+3) olarak yorumlanır | `2026-12-17 13:15:00` |
+| WhatsApp `send_date` | RFC 3339, saat dilimi ZORUNLU | `2026-12-17T13:15:00+03:00` |
+
+- SMS `send_time`: boş → hemen. Geçmiş veya 1 dk'dan yakın → 2 dk sonraya planlanır. Okunamayan tarih → HATA VERMEDEN hemen gönderilir. Sonuna eklenen saat dilimi yok sayılır.
+- Türkiye yaz/kış saati uygulamaz; sabit UTC+3.
+
+### SMS alanları
+- `message_type` (zorunlu): `normal` (Türkçe karakter yok) | `turkce` (ç ğ ı ö ş ü içeriyor) | `unicode` (emoji vb.)
+- `message_content_type`: `bilgi` (varsayılan; OTP, sipariş, randevu) | `ticari` (kampanya; İYS izni olmayan numaralar otomatik çıkarılır)
+- `add_cancel_link`: `true` → mesaja ret linki eklenir. Hesapta aktif ret linki paketi yoksa `cancel link aktif değil` hatası. OTP'de kullanma.
+- `message`: en fazla 918 karakter. Kredi sunucuda hesaplanır; yanıttaki `amount` harcanan krediyi verir.
+- `sender`: hesaba tanımlı onaylı başlık, birebir aynı yazılmalı (yanlışsa `Invalid sender name`).
+
+## 4. Yanıt biçimleri
+
+Uçlar farklı gövdeler döner. Hata mesajını sırasıyla `description` → `message` → `data` alanından oku.
+HTTP durum koduna ek olarak SMS uçlarında `"status": "ERROR"` kontrol et.
+
+- SMS başarılı: `{"id":16589,"code":200,"status":"success","description":"SMS gönderimi başarıyla tamamlandı.","quantity":327541,"numberCount":1,"amount":1}`
+  - `id`: gönderim numarası (int). İptal için sakla. `amount`: harcanan kredi. `quantity`: kalan kredi. `numberCount`: geçerli numara sayısı.
+- SMS hatalı: `{"code":400,"status":"ERROR","description":"..."}`
+- Doğrulama hatası (eksik alan): `{"message":"...","status":400}`
+- WhatsApp `/bulk/*` (ön izleme/gönderim), `/wp/*`, `/whatsapp/*`: `{"status":200,"data":...}`; hata: `{"status":400,"data":"hata metni"}` veya `{"message":"...","status":400}`
+- `/bulk/wp/nton`: `{"code":200,"status":"OK","description":"NtoN messages sent successfully","reports":[{"reportId":"<uuid>","phone":"+905551234567"}]}`
+
+## 5. Uçlar
+
+### SMS
+
+#### POST /api/v1/senders: onaylı başlıklar
+İstek: `{"api_key":"..."}`
+Yanıt: `{"status":200,"data":[{"id":1,"sender":"BASLIK","status":"1","user_id":5,"description":"","created_at":"2025-01-01 10:00:00"}]}`
+Kayıt yoksa `data: null`.
+
+#### POST /api/v1/otp: OTP / doğrulama kodu
+```json
+{"api_key":"...","sender":"BASLIK","message_type":"turkce","message":"Doğrulama kodunuz: 482913","phones":["+905551234567"]}
+```
+Her zaman hemen gönderilir (`send_time` yok). Kodu uygulama üretir, saklar (hash'li, kısa ömürlü) ve doğrular; API yalnızca SMS'i iletir.
+
+#### POST /api/v1/1toN: herkese aynı mesaj
+```json
+{"api_key":"...","sender":"BASLIK","message_type":"turkce","message_content_type":"bilgi",
+ "message":"...","phones":["+905551234567","+905321112233"],"send_time":"2026-12-17 13:15:00","add_cancel_link":false}
+```
+`send_time` ve `add_cancel_link` isteğe bağlı.
+
+#### POST /api/v1/NtoN: kişiye özel mesaj
+```json
+{"api_key":"...","sender":"BASLIK","message_type":"turkce","message_content_type":"bilgi","send_time":"2026-12-17 13:15:00",
+ "phones":[{"phone":"+905551234567","message":"Sayın Ayşe Hanım, randevunuz yarın 15:00."}]}
+```
+
+#### POST /api/v1/cancel/future-sms: ileri tarihli SMS iptali
+```json
+{"api_key":"...","id":16589}
+```
+`id`: 1toN/NtoN yanıtındaki `id`. Yanıt: `{"code":200,"status":"success","message":"SMS Başarıyla İptal edildi ve krediniz iade edildi"}`.
+Gönderim zamanı geçmişse `cannot cancel past campaigns`.
+
+### WhatsApp
+
+`reg_id`: WhatsApp cihazının kimliği. `GET /wp/device` yanıtındaki `registration_id` alanıdır (panelde gösterilmez).
+
+#### GET /wp/device: bağlı cihazlar
+Yanıt: `{"status":200,"data":[{"registration_id":"1234567890","device_number":"905321112233","state":"...","logout_date":""}]}`
+`logout_date` doluysa cihazın bağlantısı kopmuştur; o `reg_id` ile gönderim `cihaz aktif değil` hatası verir.
+
+#### POST /bulk/wp/nton: kişiye özel WhatsApp (önizlemesiz, anında)
+```json
+{"send_date":"2026-12-17T13:15:00+03:00",
+ "messages":[{"reg_id":"1234567890","target":"+905551234567","message":"Siparişiniz kargoya verildi."}]}
+```
+`send_date` isteğe bağlı (boş → hemen). Mesaj başına 1 WhatsApp kredisi. Her mesaj için ayrı `reportId` döner.
+
+#### POST /bulk/preview/wp → POST /bulk/wp: toplu / dosyalı WhatsApp (iki adım)
+1. `POST /bulk/preview/wp` (multipart/form-data):
+   - `reg_id` (zorunlu), `message` (zorunlu), `numbers` (virgülle ayrılmış, her biri `+` ile başlamalı),
+     `campaign_name`, `now` (`true`/`false`), `send_date` (RFC 3339), `send_speed` (ör. `1`),
+     `bulk_wp_file` (görsel/PDF eki, isteğe bağlı), `bulk_wp_excel_numbers` (numara listesi Excel, isteğe bağlı)
+   - Yanıt (201): `{"status":201,"data":{"id":"<uuid>","count_valid_numbers":1,"count_invalid_numbers":0,"count_blacklisted_numbers":0,"top10_invalid_numbers":[],"total_wp_credit":1,"wp_credit_after_send":2237,...}}`
+2. `POST /bulk/wp` JSON `{"id":"<önizleme id>"}` → `{"status":200,"data":{"message":"gönderim işlemi başlatıldı.","report_id":"<uuid>"}}`
+   - Önizleme 120 saniye geçerlidir; süre geçerse `key bulunamadı , lütfen tekrar deneyiniz`.
+   - `count_valid_numbers` 0 ise ikinci adımı çağırma.
+
+#### Gelen WhatsApp mesajları (CRM / destek ekranı)
+ÖN KOŞUL: Hesapta aktif "Gelen Mesajlar" paketi olmalı. Paket, cihaz bağlanırken etkinleşir; cihaz paketten önce
+bağlandıysa çıkış yapıp yeniden bağlanmalıdır. Aksi halde mesajlar hiç kaydedilmez ve listeler boş döner.
+
+Alanlar: `main_phone` = hesabın WhatsApp numarası (`+` olmadan, ör. `905321112233`), `with` = müşterinin numarası,
+`chat` = sohbet anahtarı = `main_phone + "-" + with`, `regid` = mesajın geldiği cihazın reg_id'si,
+`sendby` = gönderen (`sendby == main_phone` ise mesajı hesap göndermiştir), `file` = medya dosya adı (yoksa boş).
+
+- `GET /whatsapp/incomingchats?page=1&get_unread=true&with=...&phone=...`
+  Sayfa başına 20 sohbet, en yeni en üstte. Yanıt: `{"status":200,"data":{"chats":[{...son mesaj alanları..., "unread_count":2,"wp_chat_id":5}],"total_unread_count":7}}`. Sonuç yoksa `chats: null`.
+- `GET /whatsapp/incomingmessages?chat=<chat>&page=1&direction=2`
+  Sayfa başına 20 mesaj. `direction=2` → mesaj zamanına göre en yeniden eskiye. Yanıt: `{"status":200,"data":[{...}]}`.
+- `GET /whatsapp/file/<file>`: medyayı ham bayt olarak döner. Dosya adını URL-encode et (boşluk vb. içerebilir).
+- `POST /whatsapp/readchat` JSON `{"main_phone":"905321112233","chat":"<with değeri>"}`: sohbeti okundu yapar.
+  DİKKAT: `chat` alanına sohbet anahtarı DEĞİL, müşterinin numarası (`with`) yazılır. Yanlış değerde de 200 döner ama hiçbir şey değişmez.
+- Yanıt vermek için `POST /bulk/wp/nton` kullan: `reg_id` = sohbetin `regid` değeri, `target` = `"+" + with` (+90 ekleme; yabancı numara olabilir).
+
+## 6. Sık yapılan hatalar
+
+| Belirti | Sebep / Çözüm |
+|---|---|
+| SMS isteği 400, header'da X-Api-Key var | SMS'te anahtar gövdede `api_key` olmalı |
+| WhatsApp önizlemesinde numaralar geçersiz | Numaralar `+` ile başlamalı |
+| `invalid send_date format` | WhatsApp tarihinde saat dilimi eksik |
+| `/bulk/preview/wp` → `veri/veriler getirilirken bir problem oluştu` | Çoğunlukla `send_date` biçimi hatalı |
+| `key bulunamadı , lütfen tekrar deneyiniz` | Önizleme 120 sn içinde gönderilmedi |
+| `cihaz aktif değil` | reg_id'deki WhatsApp cihazının bağlantısı kopmuş |
+| `yetersiz whatsapp bakiyesi` / `yetersiz whatsapp kredisi` | WhatsApp kredisi yetersiz |
+| `Invalid sender name` | `sender` hesaptaki başlıkla birebir aynı değil |
+| `cancel link aktif değil` | Ret linki paketi yok; `add_cancel_link: false` gönder |
+| Ticari SMS'te `gönderilecek numara bulunamadı` | Numaraların İYS izni yok veya kara listede; kredi harcanmaz |
+| `ticari mesaj gönderimi için iys tanımlamanız bulunmamaktadır` | Hesapta İYS tanımı yok |
+| Gelen mesaj listesi hep boş | Gelen Mesajlar paketi yok veya cihaz paketten önce bağlanmış |
+| readchat 200 ama okunmadı | `chat` alanına `with` yazılmalı |
+| 401 E-imza mesajı | 1 Nisan 2026 sonrası hesapta e-imza bağlanmamış |
+
+## 7. Önerilen istemci yapısı
+
+- Tek bir istemci sınıfı: `smsPost(path, payload)` → gövdeye `api_key` ekler; `wpRequest(method, path, ...)` → `X-Api-Key` header'ı ekler.
+- Yardımcılar: `normalizePhone`, `smsSendTime(date)` (Europe/Istanbul, `Y-m-d H:i:s`), `wpSendDate(date)` (RFC 3339, `+03:00`).
+- Hata: HTTP 2xx değilse veya `status == "ERROR"` ise istisna fırlat; mesajı `description`/`message`/`data`'dan al.
+- Zaman aşımı 30 sn. Gönderimleri kullanıcı isteği içinde değil kuyrukta (job/queue) yap.
+- OTP: kodu hash'leyerek 3 dk sakla, deneme sayısını (ör. 5) ve aynı numaraya tekrar gönderimi (ör. 60 sn) sınırla.

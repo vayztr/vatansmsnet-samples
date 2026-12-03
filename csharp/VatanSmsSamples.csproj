@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>VatanSmsSamples</RootNamespace>
+    <!-- .NET 8 yoksa makinedeki daha yeni sürümle çalışır -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+</Project>

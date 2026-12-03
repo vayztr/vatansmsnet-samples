@@ -1,0 +1,180 @@
+# VatanSMS.Net API: Reference for AI Coding Assistants
+
+> This file is meant to be given as context to AI coding assistants (ChatGPT, Gemini, Cursor, Copilot …)
+> when integrating the VatanSMS.Net SMS and WhatsApp API into a project.
+> Every behavior described here has been verified against the API as it works today.
+> For endpoints not listed here, see https://docs.vatansms.net/ — do not invent endpoints.
+> Turkish version: llms-full.tr.txt
+
+Rules for the assistant:
+- Use only the endpoints, field names and formats defined in this file. Do not guess field names.
+- Never hard-code the API key; read it from environment variables / configuration. Never expose it client-side (browser, mobile app).
+- Handle the pitfalls in "Common mistakes" up front in the code.
+- API error messages are returned in Turkish. Match them verbatim (they are quoted below with English glosses).
+  User-facing texts in the integrating app are usually Turkish too (the customer base is in Türkiye).
+
+## 1. Basics
+
+- Base URL: `https://api.vatansms.net`
+- Requests and responses are JSON (the WhatsApp preview endpoint additionally accepts multipart/form-data).
+- API key: customer panel > Sistem > Api Entegrasyonu (visible to the main account only, not sub-users).
+- Sample code: https://github.com/vayztr/vatansmsnet-samples (Node.js, Python, PHP, C#, Laravel)
+
+## 2. Authentication (MOST IMPORTANT RULE)
+
+The same API key is sent in two different places:
+
+| Endpoint group | Where does the key go? |
+|---|---|
+| SMS: `/api/v1/*` | In the JSON body as `"api_key": "..."`. **A header alone is not enough; without the body field the request returns 400.** |
+| WhatsApp: `/bulk/*`, `/wp/*`, `/whatsapp/*` | `X-Api-Key: ...` header |
+
+- Do NOT send an `Authorization` header to WhatsApp endpoints: if present it is treated as a JWT and `X-Api-Key` is ignored (401).
+- Authentication failure: HTTP 401, body `{"message":"Unauthorized"}`.
+- Accounts created on or after 2026-04-01 must have connected an e-signature / mobile signature once to use the SMS API. Otherwise 401:
+  `{"message":"E-imza cihazı bulunamadı veya geçersiz. Lütfen e-imzanızı bir kereliğine bağlayınız."}` (e-signature device not found).
+- If the account has an allowed-IP list, sends from other IPs fail with `ip adresi izin verilmedi` (IP address not allowed).
+
+## 3. Formats
+
+### Phone numbers
+Use E.164 everywhere: `+905551234567`. Turkish number normalization:
+strip non-digits, take the last 10 digits, prefix `+90`.
+
+- SMS endpoints: accept any format (last 10 digits are taken, `+90` is prefixed) → the SMS API only sends to Turkish numbers.
+- `/bulk/preview/wp`: only numbers starting with `+` are valid. `905551234567` does NOT error; it is silently counted as invalid.
+- `/bulk/wp/nton`: `+905551234567` or `905551234567` (country code required).
+
+### Dates
+| Field | Format | Example |
+|---|---|---|
+| SMS `send_time` | `YYYY-MM-DD HH:mm:ss`, always interpreted as Türkiye time (UTC+3) | `2026-12-17 13:15:00` |
+| WhatsApp `send_date` | RFC 3339, timezone REQUIRED | `2026-12-17T13:15:00+03:00` |
+
+- SMS `send_time`: empty → send now. In the past or less than 1 minute ahead → scheduled 2 minutes from now.
+  Unparseable date → sent immediately WITHOUT an error. Any timezone suffix is ignored.
+- Türkiye does not observe DST; it is a fixed UTC+3.
+
+### SMS fields
+- `message_type` (required): `normal` (no Turkish characters) | `turkce` (contains ç ğ ı ö ş ü) | `unicode` (emoji etc.)
+- `message_content_type`: `bilgi` (default; informational: OTP, orders, appointments) | `ticari` (commercial/marketing; numbers without İYS consent are removed automatically)
+- `add_cancel_link`: `true` → an opt-out link is appended. Requires an active opt-out-link package, otherwise error `cancel link aktif değil`. Do not use for OTP.
+- `message`: max 918 characters. Credits are computed server-side; `amount` in the response is the credit spent.
+- `sender`: an approved sender name of the account, exact match (otherwise `Invalid sender name`).
+
+## 4. Response shapes
+
+Endpoints return different bodies. Read the error text from `description` → `message` → `data`, in that order.
+Besides the HTTP status, check `"status": "ERROR"` on SMS endpoints.
+
+- SMS success: `{"id":16589,"code":200,"status":"success","description":"SMS gönderimi başarıyla tamamlandı.","quantity":327541,"numberCount":1,"amount":1}`
+  - `id`: send (report) id (int); keep it to cancel. `amount`: credits spent. `quantity`: remaining credits. `numberCount`: valid numbers.
+- SMS error: `{"code":400,"status":"ERROR","description":"..."}`
+- Validation error (missing field): `{"message":"...","status":400}`
+- WhatsApp `/bulk/*` (preview/send), `/wp/*`, `/whatsapp/*`: `{"status":200,"data":...}`; error: `{"status":400,"data":"error text"}` or `{"message":"...","status":400}`
+- `/bulk/wp/nton`: `{"code":200,"status":"OK","description":"NtoN messages sent successfully","reports":[{"reportId":"<uuid>","phone":"+905551234567"}]}`
+
+## 5. Endpoints
+
+### SMS
+
+#### POST /api/v1/senders — approved sender names
+Request: `{"api_key":"..."}`
+Response: `{"status":200,"data":[{"id":1,"sender":"BRAND","status":"1","user_id":5,"description":"","created_at":"2025-01-01 10:00:00"}]}`
+`data` is `null` when there are none.
+
+#### POST /api/v1/otp — one-time verification code
+```json
+{"api_key":"...","sender":"BRAND","message_type":"turkce","message":"Doğrulama kodunuz: 482913","phones":["+905551234567"]}
+```
+Always sent immediately (no `send_time`). The application generates, stores (hashed, short-lived) and verifies the code; the API only delivers the SMS.
+
+#### POST /api/v1/1toN — same message to everyone
+```json
+{"api_key":"...","sender":"BRAND","message_type":"turkce","message_content_type":"bilgi",
+ "message":"...","phones":["+905551234567","+905321112233"],"send_time":"2026-12-17 13:15:00","add_cancel_link":false}
+```
+`send_time` and `add_cancel_link` are optional.
+
+#### POST /api/v1/NtoN — personalized message per number
+```json
+{"api_key":"...","sender":"BRAND","message_type":"turkce","message_content_type":"bilgi","send_time":"2026-12-17 13:15:00",
+ "phones":[{"phone":"+905551234567","message":"Sayın Ayşe Hanım, randevunuz yarın 15:00."}]}
+```
+
+#### POST /api/v1/cancel/future-sms — cancel a scheduled SMS
+```json
+{"api_key":"...","id":16589}
+```
+`id`: the `id` from the 1toN/NtoN response. Response: `{"code":200,"status":"success","message":"SMS Başarıyla İptal edildi ve krediniz iade edildi"}` (cancelled, credits refunded).
+If the send time has passed: `cannot cancel past campaigns`.
+
+### WhatsApp
+
+`reg_id`: the WhatsApp device id. It is the `registration_id` field of `GET /wp/device` (not shown in the panel).
+
+#### GET /wp/device — connected devices
+Response: `{"status":200,"data":[{"registration_id":"1234567890","device_number":"905321112233","state":"...","logout_date":""}]}`
+If `logout_date` is set, the device is disconnected; sending with that `reg_id` fails with `cihaz aktif değil` (device not active).
+
+#### POST /bulk/wp/nton — personalized WhatsApp messages (no preview, immediate)
+```json
+{"send_date":"2026-12-17T13:15:00+03:00",
+ "messages":[{"reg_id":"1234567890","target":"+905551234567","message":"Siparişiniz kargoya verildi."}]}
+```
+`send_date` is optional (empty → now). 1 WhatsApp credit per message. A separate `reportId` is returned for each message.
+
+#### POST /bulk/preview/wp → POST /bulk/wp — bulk / attachment WhatsApp (two steps)
+1. `POST /bulk/preview/wp` (multipart/form-data):
+   - `reg_id` (required), `message` (required), `numbers` (comma-separated, each must start with `+`),
+     `campaign_name`, `now` (`true`/`false`), `send_date` (RFC 3339), `send_speed` (e.g. `1`),
+     `bulk_wp_file` (image/PDF attachment, optional), `bulk_wp_excel_numbers` (Excel number list, optional)
+   - Response (201): `{"status":201,"data":{"id":"<uuid>","count_valid_numbers":1,"count_invalid_numbers":0,"count_blacklisted_numbers":0,"top10_invalid_numbers":[],"total_wp_credit":1,"wp_credit_after_send":2237,...}}`
+2. `POST /bulk/wp` JSON `{"id":"<preview id>"}` → `{"status":200,"data":{"message":"gönderim işlemi başlatıldı.","report_id":"<uuid>"}}`
+   - The preview is valid for 120 seconds; after that: `key bulunamadı , lütfen tekrar deneyiniz` (key not found, try again).
+   - Do not call step 2 when `count_valid_numbers` is 0.
+
+#### Incoming WhatsApp messages (CRM / support inbox)
+PREREQUISITE: the account needs an active "Gelen Mesajlar" (Incoming Messages) package. The package takes effect when the
+device is connected; if the device was connected before the package was bought, it must be logged out and reconnected.
+Otherwise incoming messages are never stored and the lists stay empty.
+
+Fields: `main_phone` = the account's WhatsApp number (no `+`, e.g. `905321112233`), `with` = the customer's number,
+`chat` = chat key = `main_phone + "-" + with`, `regid` = reg_id of the receiving device,
+`sendby` = sender (`sendby == main_phone` means the account sent it), `file` = media file name (empty if none).
+
+- `GET /whatsapp/incomingchats?page=1&get_unread=true&with=...&phone=...`
+  20 chats per page, newest first. Response: `{"status":200,"data":{"chats":[{...last message fields..., "unread_count":2,"wp_chat_id":5}],"total_unread_count":7}}`. `chats` is `null` when empty.
+- `GET /whatsapp/incomingmessages?chat=<chat>&page=1&direction=2`
+  20 messages per page. `direction=2` → newest first by message time. Response: `{"status":200,"data":[{...}]}`.
+- `GET /whatsapp/file/<file>` — returns the raw media bytes. URL-encode the file name (it may contain spaces etc.).
+- `POST /whatsapp/readchat` JSON `{"main_phone":"905321112233","chat":"<with value>"}` — marks the chat as read.
+  CAUTION: `chat` takes the customer's number (`with`), NOT the chat key. A wrong value still returns 200 but changes nothing.
+- To reply, use `POST /bulk/wp/nton` with `reg_id` = the chat's `regid` and `target` = `"+" + with` (do not prefix +90; it may be a foreign number).
+
+## 6. Common mistakes
+
+| Symptom | Cause / Fix |
+|---|---|
+| SMS request returns 400 although X-Api-Key header is set | SMS needs `api_key` in the body |
+| WhatsApp preview counts numbers as invalid | Numbers must start with `+` |
+| `invalid send_date format` | WhatsApp date is missing the timezone |
+| `/bulk/preview/wp` → `veri/veriler getirilirken bir problem oluştu` (generic fetch error) | Usually a malformed `send_date` |
+| `key bulunamadı , lütfen tekrar deneyiniz` | Preview was not sent within 120 s |
+| `cihaz aktif değil` | The WhatsApp device of that reg_id is disconnected |
+| `yetersiz whatsapp bakiyesi` / `yetersiz whatsapp kredisi` | Not enough WhatsApp credits |
+| `Invalid sender name` | `sender` does not exactly match an approved sender name |
+| `cancel link aktif değil` | No opt-out-link package; send `add_cancel_link: false` |
+| Commercial SMS returns `gönderilecek numara bulunamadı` (no numbers to send) | No number has İYS consent or all are blacklisted; no credits spent |
+| `ticari mesaj gönderimi için iys tanımlamanız bulunmamaktadır` | The account has no İYS configuration for commercial sends |
+| Incoming message list always empty | No Incoming Messages package, or the device was connected before the package |
+| readchat returns 200 but nothing is read | `chat` must be the `with` value |
+| 401 with the e-signature message | Account created after 2026-04-01 without a connected e-signature |
+
+## 7. Recommended client design
+
+- One client class: `smsPost(path, payload)` → adds `api_key` to the body; `wpRequest(method, path, ...)` → adds the `X-Api-Key` header.
+- Helpers: `normalizePhone`, `smsSendTime(date)` (Europe/Istanbul, `Y-m-d H:i:s`), `wpSendDate(date)` (RFC 3339, `+03:00`).
+- Errors: throw if the HTTP status is not 2xx or `status == "ERROR"`; take the message from `description`/`message`/`data`.
+- 30 s timeout. Send from a background job/queue, not inside the user's request.
+- OTP: store the code hashed for 3 minutes, limit attempts (e.g. 5) and resends to the same number (e.g. 60 s).

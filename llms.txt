@@ -1,0 +1,34 @@
+# VatanSMS.Net API Samples
+
+> Runnable integration samples (Node.js, Python, PHP, C#, Laravel) for the VatanSMS.Net SMS and WhatsApp API.
+> Base URL https://api.vatansms.net. SMS endpoints take the API key in the JSON body (`api_key`);
+> WhatsApp endpoints take it in the `X-Api-Key` header. Docs and code comments are in Turkish (customers are in Türkiye).
+
+To have an AI assistant build a VatanSMS integration, give it the single-file full reference:
+[llms-full.txt](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/llms-full.txt)
+(Turkish: [llms-full.tr.txt](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/llms-full.tr.txt))
+
+## Docs (Turkish)
+
+- [Authentication](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/authentication.md): where the key goes for SMS vs WhatsApp, e-signature requirement
+- [Number and date formats](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/formats.md): phone, send_time / send_date, message type, İYS, opt-out link
+- [Responses and errors](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/errors.md): response bodies and how to read error messages
+
+## Sample code
+
+- [Node.js client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/node/lib/client.js)
+- [Python client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/python/vatansms_client.py)
+- [PHP client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/php/VatanSmsClient.php)
+- [C# client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/csharp/VatanSmsClient.cs)
+- [Laravel client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/laravel/app/Services/VatanSms/VatanSmsClient.php)
+
+## Prompts
+
+- [OTP integration](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/otp-integration.md)
+- [Order / appointment notifications](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/notifications.md)
+- [Incoming WhatsApp messages](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/whatsapp-inbox.md)
+- [Review an existing integration](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/prompts/en/review-integration.md)
+
+## Optional
+
+- [API documentation](https://docs.vatansms.net/): endpoints without samples in this repo (reports, blacklist, sub-users)
