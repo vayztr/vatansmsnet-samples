@@ -32,6 +32,19 @@ baştan sona uygular. Kodu kopyalayıp kendi projenize uyarlayabilirsiniz.
 | 08 | **Kara liste**: numara ekleme, listeleme, çıkarma | `/api/v1/add/blacklist`, `/api/v1/blacklists`, `/api/v1/delete/blacklist` | [▶](node/08-blacklist.js) | [▶](python/08_blacklist.py) | [▶](php/08-blacklist.php) | [▶](csharp/Scenarios/08-Blacklist.cs) |
 | 09 | **Alt kullanıcı yönetimi**: bayi / şube hesabı açma, başlık ve kredi verme, güncelleme, silme | `/subuser`, `/subuser/:id` | [▶](node/09-subusers.js) | [▶](python/09_subusers.py) | [▶](php/09-subusers.php) | [▶](csharp/Scenarios/09-SubUsers.cs) |
 
+## OpenAPI ve Postman
+
+| Dosya | Nasıl kullanılır? |
+|---|---|
+| [`openapi/openapi.yaml`](openapi/openapi.yaml) | OpenAPI 3.1 tanımı. [Swagger Editor](https://editor.swagger.io)'a, Insomnia'ya veya istemci kodu üreten araçlara verebilirsiniz. |
+| [`postman/vatansmsnet.postman_collection.json`](postman/vatansmsnet.postman_collection.json) | Postman koleksiyonu. Postman > **Import** ile içe aktarın. |
+
+Postman'de koleksiyonun **Variables** sekmesinden şu değerleri doldurun:
+`apiKey` (API anahtarınız), `sender` (SMS başlığınız), `regId` (WhatsApp cihazınızın reg_id değeri),
+`testPhone` (deneme gönderimlerinin gideceği numara, ör. `+905XXXXXXXXX`).
+
+> Koleksiyondaki gönderim istekleri **gerçek gönderim yapar** ve kredi harcar.
+
 ## Başlamadan önce
 
 1. **API anahtarı:** Panelde **Sistem > Api Entegrasyonu** sayfasından alın. Sayfa yalnızca ana hesapta görünür.

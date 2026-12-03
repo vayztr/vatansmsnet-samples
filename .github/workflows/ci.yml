@@ -75,3 +75,15 @@ jobs:
       - name: Test (Http::fake, API'ye istek atmaz)
         working-directory: laravel
         run: php artisan test
+
+  openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Lint OpenAPI
+        run: npx -y @redocly/cli@2.87.0 lint openapi/openapi.yaml
+      - name: Postman collection is valid JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('postman/vatansmsnet.postman_collection.json','utf8'))"

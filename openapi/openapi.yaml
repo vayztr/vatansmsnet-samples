@@ -1,0 +1,1246 @@
+openapi: 3.1.0
+info:
+  title: VatanSMS.Net API
+  version: 1.0.0
+  summary: VatanSMS.Net SMS ve WhatsApp API'si
+  description: |
+    VatanSMS.Net SMS ve WhatsApp gönderimi, raporlama, kara liste, WhatsApp cihaz ve alt kullanıcı yönetimi.
+
+    ## Kimlik doğrulama
+    Aynı API anahtarı iki farklı yerde gönderilir:
+
+    | Uç grubu | Anahtar |
+    |---|---|
+    | SMS (`/api/v1/*`) | JSON gövdede `api_key` alanı. Header tek başına yeterli değildir. |
+    | WhatsApp, raporlar, alt kullanıcı (`/bulk/*`, `/wp/*`, `/whatsapp/*`, `/reports*`, `/user/detail`, `/subuser*`) | `X-Api-Key` header'ı |
+
+    API anahtarı: Panel > Sistem > Api Entegrasyonu.
+
+    ## Biçimler
+    - Telefon: ülke koduyla, `+905551234567`.
+    - SMS `send_time`: `YYYY-MM-DD HH:mm:ss`, Türkiye saati.
+    - WhatsApp `send_date`: RFC 3339, saat dilimiyle: `2026-12-17T13:15:00+03:00`.
+
+    Örnek kodlar ve ayrıntılı açıklamalar: https://github.com/vayztr/vatansmsnet-samples
+  license:
+    name: MIT
+    url: https://github.com/vayztr/vatansmsnet-samples/blob/main/LICENSE
+servers:
+  - url: https://api.vatansms.net
+tags:
+  - name: SMS
+    description: SMS gönderimi (anahtar gövdede `api_key`)
+  - name: SMS Raporları
+    description: SMS sonuçları ve bakiye (anahtar gövdede `api_key`; yalnızca ana hesap anahtarı)
+  - name: Kara Liste
+    description: SMS kara listesi (anahtar gövdede `api_key`)
+  - name: WhatsApp
+    description: WhatsApp gönderimi (`X-Api-Key`)
+  - name: WhatsApp Raporları
+    description: Gönderim sonuçları ve bakiye (`X-Api-Key`)
+  - name: WhatsApp Cihaz
+    description: WhatsApp cihaz bağlama ve listeleme (`X-Api-Key`)
+  - name: Gelen WhatsApp Mesajları
+    description: Gelen mesajlar, sohbetler ve medya (`X-Api-Key`). Hesapta aktif Gelen Mesajlar paketi gerekir.
+  - name: Alt Kullanıcı
+    description: Bayi / şube hesapları (`X-Api-Key`, alanlar JSON gövdede)
+
+paths:
+  # ------------------------------------------------------------------ SMS
+  /api/v1/senders:
+    post:
+      tags: [SMS]
+      operationId: listSenders
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Onaylı SMS başlıkları
+      requestBody:
+        $ref: '#/components/requestBodies/ApiKeyOnly'
+      responses:
+        '200':
+          description: Başlıklar. Kayıt yoksa `data` null döner.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: [array, 'null']
+                    items: { $ref: '#/components/schemas/Sender' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/otp:
+    post:
+      tags: [SMS]
+      operationId: sendOtp
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: OTP / doğrulama kodu gönder
+      description: Her zaman hemen gönderilir. Kodu uygulamanız üretir ve doğrular; API yalnızca SMS'i iletir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [api_key, sender, message_type, message, phones]
+              properties:
+                api_key: { $ref: '#/components/schemas/ApiKey' }
+                sender: { $ref: '#/components/schemas/SenderName' }
+                message_type: { $ref: '#/components/schemas/MessageType' }
+                message: { type: string, maxLength: 918, example: 'Doğrulama kodunuz: 482913. Bu kodu kimseyle paylaşmayın.' }
+                phones:
+                  type: array
+                  minItems: 1
+                  items: { $ref: '#/components/schemas/Phone' }
+      responses:
+        '200': { $ref: '#/components/responses/SmsSent' }
+        '400': { $ref: '#/components/responses/SmsError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/1toN:
+    post:
+      tags: [SMS]
+      operationId: sendSms1toN
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Herkese aynı mesaj
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [api_key, sender, message_type, message, phones]
+              properties:
+                api_key: { $ref: '#/components/schemas/ApiKey' }
+                sender: { $ref: '#/components/schemas/SenderName' }
+                message_type: { $ref: '#/components/schemas/MessageType' }
+                message_content_type: { $ref: '#/components/schemas/MessageContentType' }
+                message: { type: string, maxLength: 918, example: '20 Aralık Cumartesi günü mağazalarımız 10:00-18:00 saatleri arasında açıktır.' }
+                phones:
+                  type: array
+                  minItems: 1
+                  items: { $ref: '#/components/schemas/Phone' }
+                send_time: { $ref: '#/components/schemas/SmsSendTime' }
+                add_cancel_link: { $ref: '#/components/schemas/AddCancelLink' }
+      responses:
+        '200': { $ref: '#/components/responses/SmsSent' }
+        '400': { $ref: '#/components/responses/SmsError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/NtoN:
+    post:
+      tags: [SMS]
+      operationId: sendSmsNtoN
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Kişiye özel mesaj
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [api_key, sender, message_type, phones]
+              properties:
+                api_key: { $ref: '#/components/schemas/ApiKey' }
+                sender: { $ref: '#/components/schemas/SenderName' }
+                message_type: { $ref: '#/components/schemas/MessageType' }
+                message_content_type: { $ref: '#/components/schemas/MessageContentType' }
+                send_time: { $ref: '#/components/schemas/SmsSendTime' }
+                add_cancel_link: { $ref: '#/components/schemas/AddCancelLink' }
+                phones:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [phone, message]
+                    properties:
+                      phone: { $ref: '#/components/schemas/Phone' }
+                      message: { type: string, example: 'Sayın Ayşe Hanım, randevunuz yarın 15:00.' }
+      responses:
+        '200': { $ref: '#/components/responses/SmsSent' }
+        '400': { $ref: '#/components/responses/SmsError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/cancel/future-sms:
+    post:
+      tags: [SMS]
+      operationId: cancelScheduledSms
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: İleri tarihli SMS'i iptal et
+      description: Gönderim zamanı gelmemiş bir SMS gönderimini iptal eder; kredi iade edilir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [api_key, id]
+              properties:
+                api_key: { $ref: '#/components/schemas/ApiKey' }
+                id: { type: integer, description: Gönderim yanıtındaki `id`., example: 14528263 }
+      responses:
+        '200':
+          description: İptal edildi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  message: { type: string, example: SMS Başarıyla İptal edildi ve krediniz iade edildi }
+        '400':
+          description: Hata. Gönderim zamanı geçmişse `cannot cancel past campaigns`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # --------------------------------------------------------- SMS Raporları
+  /api/v1/report/detail:
+    post:
+      tags: [SMS Raporları]
+      operationId: getSmsReportDetail
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: SMS'in numara bazında sonucu
+      description: |
+        Numara bazındaki kayıtlar gönderimden birkaç saniye sonra oluşur; hemen sorgulanırsa `data` null olabilir.
+        Bu uçta sayfalama (`page`) kullanmayın. Dönen tarihler Türkiye saatidir.
+      requestBody:
+        $ref: '#/components/requestBodies/SmsReportId'
+      responses:
+        '200':
+          description: Sonuçlar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  data:
+                    type: [array, 'null']
+                    items: { $ref: '#/components/schemas/SmsReportRow' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/report/single:
+    post:
+      tags: [SMS Raporları]
+      operationId: getSmsReportSummary
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: SMS gönderim özeti
+      description: Bulunamayan bir `report_id` için hata dönmez; `data.id` değeri 0 olan boş özet döner.
+      requestBody:
+        $ref: '#/components/requestBodies/SmsReportId'
+      responses:
+        '200':
+          description: Özet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  data: { $ref: '#/components/schemas/SmsReportSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/report/between:
+    post:
+      tags: [SMS Raporları]
+      operationId: getSmsReportsBetween
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Tarih aralığındaki SMS gönderimleri
+      description: |
+        `start_date` ve `end_date` yalnızca `YYYY-MM-DD HH:mm:ss` biçimindedir ve **UTC** olarak yorumlanır
+        (Türkiye saatinden 3 saat geri). Yanıttaki tarihler Türkiye saatiyle döner. Panelden yapılan gönderimler de listelenir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [api_key, start_date, end_date]
+              properties:
+                api_key: { $ref: '#/components/schemas/ApiKey' }
+                start_date: { type: string, example: '2026-11-30 21:00:00' }
+                end_date: { type: string, example: '2026-12-03 20:59:59' }
+      responses:
+        '200':
+          description: Gönderimler. Eşleşme yoksa `data` null.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  data:
+                    type: [array, 'null']
+                    items: { $ref: '#/components/schemas/SmsReportSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/user/information:
+    post:
+      tags: [SMS Raporları]
+      operationId: getUserInformation
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Hesap bilgisi ve SMS kredisi
+      requestBody:
+        $ref: '#/components/requestBodies/ApiKeyOnly'
+      responses:
+        '200':
+          description: Hesap bilgisi. `credit` SMS kredisidir.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  data:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      name: { type: string }
+                      surname: { type: string }
+                      username: { type: string }
+                      phone: { type: string, example: '+905551234567' }
+                      email: { type: string }
+                      company_name: { type: string }
+                      cancel_link_end_date: { type: string, example: '2027-09-07' }
+                      require_login_otp: { type: boolean }
+                      credit: { type: integer, example: 327540 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ------------------------------------------------------------ Kara Liste
+  /api/v1/add/blacklist:
+    post:
+      tags: [Kara Liste]
+      operationId: addToBlacklist
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Numarayı kara listeye ekle
+      requestBody:
+        $ref: '#/components/requestBodies/BlacklistPhone'
+      responses:
+        '200':
+          description: Eklendi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  data: { type: string, example: 'Girdiğiniz telefon numarası(+905551234567) başarıyla kara listenize eklendi.' }
+        '400':
+          description: |
+            `bu numara ile kayıtlı kayıt zaten bulunmaktadır` (zaten listede) veya
+            `veri/veriler bulunamadı` (numara ülke kodu olmadan gönderildi).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/blacklists:
+    post:
+      tags: [Kara Liste]
+      operationId: listBlacklist
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Kara listeyi getir
+      description: En fazla 10.000 kayıt döner; sayfalama yoktur.
+      requestBody:
+        $ref: '#/components/requestBodies/ApiKeyOnly'
+      responses:
+        '200':
+          description: Kara liste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/BlacklistEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/delete/blacklist:
+    post:
+      tags: [Kara Liste]
+      operationId: removeFromBlacklist
+      security: []  # API anahtarı gövdede api_key alanında gönderilir
+      summary: Numarayı kara listeden çıkar
+      description: Numaradaki `+` atılır, ülke kodu ve numara birebir eşleşmelidir.
+      requestBody:
+        $ref: '#/components/requestBodies/BlacklistPhone'
+      responses:
+        '200':
+          description: Çıkarıldı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: success }
+                  data: { type: string, example: 'Girdiğiniz telefon numarası(905551234567) başarıyla kara listenizden kaldırıldı.' }
+        '400':
+          description: '`veri/veriler bulunamadı` (numara listede yok)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # -------------------------------------------------------------- WhatsApp
+  /bulk/wp/nton:
+    post:
+      tags: [WhatsApp]
+      operationId: sendWhatsAppNtoN
+      summary: Kişiye özel WhatsApp mesajları
+      description: Önizlemesiz, anında (veya `send_date` ile ileri tarihli) gönderim. Mesaj başına 1 WhatsApp kredisi.
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                send_date: { $ref: '#/components/schemas/WpSendDate' }
+                messages:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [reg_id, target, message]
+                    properties:
+                      reg_id: { $ref: '#/components/schemas/RegId' }
+                      target: { $ref: '#/components/schemas/Phone' }
+                      message: { type: string, example: 'Merhaba Ayşe, SP-10023 numaralı siparişiniz kargoya verildi.' }
+      responses:
+        '200':
+          description: Gönderildi. Her mesaj için bir `reportId` döner.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 200 }
+                  status: { type: string, example: OK }
+                  description: { type: string, example: NtoN messages sent successfully }
+                  reports:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        reportId: { type: string, format: uuid, example: 7ec96f9b-ba0e-4a04-9c6d-245b67a0bbed }
+                        phone: { type: string, example: '+905551234567' }
+        '400':
+          description: '`invalid send_date format`, `cihaz aktif değil`, `yetersiz whatsapp bakiyesi` vb.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /bulk/preview/wp:
+    post:
+      tags: [WhatsApp]
+      operationId: previewWhatsAppCampaign
+      summary: Toplu / dosyalı WhatsApp önizlemesi (1. adım)
+      description: |
+        Numaraları kontrol eder, krediyi hesaplar ve bir önizleme `id`'si döndürür.
+        Önizleme **120 saniye** geçerlidir; gönderim için `POST /bulk/wp` çağırın.
+        Numaralar `+` ile başlamalıdır; başlamayanlar hata vermeden geçersiz sayılır.
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [reg_id, message]
+              properties:
+                reg_id: { $ref: '#/components/schemas/RegId' }
+                message: { type: string, example: 'Yeni sezon kataloğumuz yayında! Detaylar ekte.' }
+                numbers: { type: string, description: Virgülle ayrılmış numaralar, example: '+905551234567,+905321112233' }
+                campaign_name: { type: string, maxLength: 50, example: Yeni sezon kataloğu }
+                now: { type: boolean, example: true }
+                send_date: { $ref: '#/components/schemas/WpSendDate' }
+                send_speed: { type: integer, example: 1 }
+                bulk_wp_file: { type: string, format: binary, description: Görsel veya PDF eki }
+                bulk_wp_excel_numbers: { type: string, format: binary, description: Numara listesi (Excel) }
+      responses:
+        '201':
+          description: Önizleme
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 201 }
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      count_valid_numbers: { type: integer, example: 1 }
+                      count_invalid_numbers: { type: integer, example: 0 }
+                      count_blacklisted_numbers: { type: integer, example: 0 }
+                      top10_invalid_numbers: { type: [array, 'null'], items: { type: string } }
+                      total_wp_credit: { type: integer, example: 1 }
+                      wp_credit_current: { type: integer, example: 2238 }
+                      wp_credit_after_send: { type: integer, example: 2237 }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /bulk/wp:
+    post:
+      tags: [WhatsApp]
+      operationId: sendWhatsAppCampaign
+      summary: Toplu / dosyalı WhatsApp gönderimi (2. adım)
+      description: '`count_valid_numbers` 0 ise çağırmayın. Önizleme süresi dolduysa `key bulunamadı , lütfen tekrar deneyiniz` döner.'
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, format: uuid, description: Önizleme yanıtındaki `data.id` }
+      responses:
+        '200':
+          description: Gönderim başlatıldı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      message: { type: string, example: gönderim işlemi başlatıldı. }
+                      report_id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------- WhatsApp Raporları
+  /reports:
+    get:
+      tags: [WhatsApp Raporları]
+      operationId: getWhatsAppReport
+      summary: Gönderimin numara bazında sonucu
+      description: |
+        `source=1` ile WhatsApp sonuçlarını döndürür. Yanıt `data` alanına sarılı değildir; sonuçlar `wp` dizisindedir.
+
+        `state`: 1 Başarılı, 2 Başarısız, 3 Numara WhatsApp kullanmıyor, 4 Beklemede, 5 Duraklatıldı.
+        2 ve 3 durumundaki mesajların WhatsApp kredisi otomatik iade edilir.
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: source, in: query, required: true, schema: { type: integer, enum: [0, 1] }, description: '1 WhatsApp, 0 SMS', example: 1 }
+        - { name: report_id, in: query, schema: { type: string, format: uuid }, description: 'Gönderim yanıtındaki `reportId` / `report_id`' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 }, example: 1 }
+        - { name: count, in: query, schema: { type: integer, default: 10 }, example: 100 }
+      responses:
+        '200':
+          description: Sonuçlar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wp:
+                    type: [array, 'null']
+                    items: { $ref: '#/components/schemas/WhatsAppReportRow' }
+                  wpTotalCount: { type: integer }
+                  sms: { type: 'null' }
+                  smsTotalCount: { type: integer }
+                  status: { type: integer, example: 200 }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /reports/multi:
+    get:
+      tags: [WhatsApp Raporları]
+      operationId: listWhatsAppCampaigns
+      summary: WhatsApp gönderimleri (kampanyalar)
+      description: |
+        En yeniden eskiye listeler. Bu uç `report_id` ile süzme yapmaz; belirli bir gönderim için `GET /reports` kullanın.
+        Kampanya `state`: 1 tamamlandı, 4 beklemede, 5 duraklatıldı.
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: source, in: query, required: true, schema: { type: integer, enum: [1] }, example: 1 }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 }, example: 1 }
+        - { name: count, in: query, schema: { type: integer, default: 10 }, example: 10 }
+        - { name: start_date, in: query, schema: { type: string, example: '2026-12-01' }, description: 'YYYY-MM-DD, Türkiye saati' }
+        - { name: end_date, in: query, schema: { type: string, example: '2026-12-31' }, description: 'YYYY-MM-DD, Türkiye saati' }
+      responses:
+        '200':
+          description: Gönderimler
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wp:
+                    type: [array, 'null']
+                    items: { $ref: '#/components/schemas/WhatsAppCampaign' }
+                  wpTotalCount: { type: integer }
+                  status: { type: integer, example: 200 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /user/detail:
+    get:
+      tags: [WhatsApp Raporları]
+      operationId: getUserDetail
+      summary: Hesap detayı ve krediler
+      description: SMS ve WhatsApp kredisini içerir. Kişisel hesap bilgilerini de döndürür; yalnızca ihtiyacınız olan alanları kullanın.
+      security: [{ XApiKey: [] }]
+      responses:
+        '200':
+          description: Hesap detayı (kısaltılmış şema)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      sms_credit: { type: integer, example: 327540 }
+                      wp_credit: { type: integer, example: 6601 }
+                      incoming_messages_ends_at: { type: [string, 'null'], format: date-time }
+                      cancel_link_ends_at: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # -------------------------------------------------------- WhatsApp Cihaz
+  /wp/device:
+    get:
+      tags: [WhatsApp Cihaz]
+      operationId: listWhatsAppDevices
+      summary: Bağlı WhatsApp cihazları
+      description: '`registration_id`, gönderimlerde kullanılan `reg_id` değeridir. `logout_date` doluysa cihazın bağlantısı kopmuştur.'
+      security: [{ XApiKey: [] }]
+      responses:
+        '200':
+          description: Cihazlar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Device' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wp/login/code:
+    post:
+      tags: [WhatsApp Cihaz]
+      operationId: requestPairingCode
+      summary: Cihaz bağlamak için eşleştirme kodu al
+      description: |
+        Kullanıcı kodu telefonda girer: WhatsApp > Bağlı cihazlar > Cihaz bağla > "Bunun yerine telefon numarasıyla bağla".
+        Ardından `POST /wp/device/check` ile `is_connect: true` olana kadar sorgulayın.
+        Gelen mesajların alınması için Gelen Mesajlar paketi cihaz bağlanmadan önce aktif olmalıdır.
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { $ref: '#/components/schemas/Phone' }
+      responses:
+        '200':
+          description: Eşleştirme kodu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      code: { type: string, description: Eşleştirme kodu }
+                      regId: { type: string, description: Cihazın reg_id değeri (bu uçta alan adı `regId`) }
+        '400':
+          description: '`maksimum cihaz sayısına ulaşıldı, ...` vb.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WrappedErrorBody' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wp/device/check:
+    post:
+      tags: [WhatsApp Cihaz]
+      operationId: checkDeviceConnection
+      summary: Cihaz bağlantısını kontrol et
+      description: 'Eşleşme ve cihazın hesaba kaydı, bu uç `is_connect: true` gördüğünde gerçekleşir.'
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reg_id, phone]
+              properties:
+                reg_id: { $ref: '#/components/schemas/RegId' }
+                phone: { $ref: '#/components/schemas/Phone' }
+      responses:
+        '200':
+          description: Bağlantı durumu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      is_connect: { type: boolean }
+                      message: { type: string }
+                      data: { $ref: '#/components/schemas/Device' }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wp/delete/{reg_id}:
+    delete:
+      tags: [WhatsApp Cihaz]
+      operationId: removeDevice
+      summary: Cihazı hesaptan kaldır
+      description: |
+        Cihazı hesabınızdan kaldırır; telefondaki WhatsApp bağlantısını kapatmaz.
+        Telefonda kapatmak için: WhatsApp > Bağlı cihazlar > ilgili cihaz > Çıkış yap.
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: reg_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Kaldırıldı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      message: { type: string, example: Cihaz başarıyla silindi }
+                      is_deleted: { type: boolean, example: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------- Gelen WhatsApp Mesajları
+  /whatsapp/incomingchats:
+    get:
+      tags: [Gelen WhatsApp Mesajları]
+      operationId: listIncomingChats
+      summary: Sohbet listesi
+      description: |
+        Sayfa başına 20 sohbet, en yeni en üstte. Her öğe sohbetin son mesajının alanlarını ve okunmamış sayısını içerir.
+        Sonuç yoksa `chats` null döner.
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 }, example: 1 }
+        - { name: get_unread, in: query, schema: { type: boolean }, description: Yalnızca okunmamış mesajı olan sohbetler }
+        - { name: with, in: query, schema: { type: string }, description: Müşteri numarasına göre süz }
+        - { name: phone, in: query, schema: { type: string }, description: 'Hesabın WhatsApp numarasına göre süz (`+` olmadan)' }
+      responses:
+        '200':
+          description: Sohbetler
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      total_unread_count: { type: integer }
+                      chats:
+                        type: [array, 'null']
+                        items:
+                          allOf:
+                            - $ref: '#/components/schemas/IncomingMessage'
+                            - type: object
+                              properties:
+                                unread_count: { type: integer }
+                                wp_chat_id: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /whatsapp/incomingmessages:
+    get:
+      tags: [Gelen WhatsApp Mesajları]
+      operationId: listIncomingMessages
+      summary: Bir sohbetin mesajları
+      description: Sayfa başına 20 mesaj. `direction=2` mesaj zamanına göre en yeniden eskiye sıralar.
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: chat, in: query, required: true, schema: { type: string }, description: 'Sohbet anahtarı: `main_phone-with`', example: '905321112233-905551234567' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 }, example: 1 }
+        - { name: direction, in: query, schema: { type: integer, enum: [1, 2] }, example: 2 }
+      responses:
+        '200':
+          description: Mesajlar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/IncomingMessage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /whatsapp/file/{filename}:
+    get:
+      tags: [Gelen WhatsApp Mesajları]
+      operationId: downloadIncomingFile
+      summary: Mesajdaki medyayı indir
+      description: '`filename`, mesajın `file` alanıdır; URL içinde kodlanarak gönderilmelidir.'
+      security: [{ XApiKey: [] }]
+      parameters:
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Dosyanın ham içeriği
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /whatsapp/readchat:
+    post:
+      tags: [Gelen WhatsApp Mesajları]
+      operationId: markChatAsRead
+      summary: Sohbeti okundu işaretle
+      description: '`chat` alanına sohbet anahtarı değil, müşterinin numarası (`with`) yazılır. Yanlış değerde de 200 döner.'
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [main_phone, chat]
+              properties:
+                main_phone: { type: string, example: '905321112233' }
+                chat: { type: string, description: 'Müşterinin numarası (`with`)', example: '905551234567' }
+      responses:
+        '200':
+          description: İşaretlendi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data: { type: string, example: Chat read successfully }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------------- Alt Kullanıcı
+  /subuser:
+    get:
+      tags: [Alt Kullanıcı]
+      operationId: listSubUsers
+      summary: Alt kullanıcıları listele
+      security: [{ XApiKey: [] }]
+      responses:
+        '200':
+          description: Alt kullanıcılar. Yoksa `data` null.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: [array, 'null']
+                    items: { $ref: '#/components/schemas/SubUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Alt Kullanıcı]
+      operationId: createSubUser
+      summary: Alt kullanıcı oluştur
+      description: |
+        Alanlar JSON gövdede gönderilir. Kredi limitleri ana hesaptan düşülüp alt kullanıcıya aktarılır.
+        `senders` ana hesabın başlık id'leridir (`POST /api/v1/senders` yanıtındaki `id`).
+        Yanıt yeni alt kullanıcının id'sini içermez; `GET /subuser` listesinden `username` ile bulun.
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, surname, username, password, phone, email]
+              properties:
+                name: { type: string, maxLength: 50, example: Kadıköy }
+                surname: { type: string, maxLength: 50, example: Şubesi }
+                username: { type: string, maxLength: 50, example: kadikoy_sube }
+                password: { type: string, description: Alt kullanıcının panel giriş şifresi }
+                phone: { $ref: '#/components/schemas/Phone' }
+                email: { type: string, format: email, example: kadikoy@firma.com }
+                sms_credit_limit: { type: integer, minimum: 0, example: 1000 }
+                wp_credit_limit: { type: integer, minimum: 0, example: 500 }
+                senders: { type: array, items: { type: integer }, example: [16428] }
+      responses:
+        '200':
+          description: Oluşturuldu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data: { type: string, example: işlem başarılı }
+        '400':
+          description: |
+            `en fazla 200 adet alt kullanıcı oluşturabilirsiniz`, `bu telefon ve email ile altkullanıcı oluşturamazsınız`,
+            `sms veya whatsapp kredi limitlerinizi kontrol edip tekrar deneyiniz`, `bu id ile ilgili herhangi bir kullanıcı adı bulunamadı`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WrappedErrorBody' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /subuser/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Alt Kullanıcı]
+      operationId: getSubUser
+      summary: Alt kullanıcıyı getir
+      security: [{ XApiKey: [] }]
+      responses:
+        '200':
+          description: Alt kullanıcı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data: { $ref: '#/components/schemas/SubUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Alt Kullanıcı]
+      operationId: updateSubUser
+      summary: Alt kullanıcıyı güncelle
+      description: |
+        Tam güncellemedir: `name`, `surname`, `username`, `phone`, `email` her istekte gönderilir.
+        `senders` alt kullanıcının başlıklarını tamamen değiştirir (ana hesap başlık id'leri); boş veya eksik liste tüm başlıkları kaldırır.
+        Kredi ve şifre bu uçla değişmez.
+      security: [{ XApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, surname, username, phone, email]
+              properties:
+                name: { type: string, maxLength: 50, example: Kadıköy }
+                surname: { type: string, maxLength: 50, example: Merkez Şubesi }
+                username: { type: string, maxLength: 50, example: kadikoy_sube }
+                phone: { $ref: '#/components/schemas/Phone' }
+                email: { type: string, format: email, example: kadikoy@firma.com }
+                senders: { type: array, items: { type: integer }, example: [16428, 16429] }
+      responses:
+        '200':
+          description: Güncellenmiş kullanıcı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      name: { type: string }
+                      surname: { type: string }
+                      username: { type: string }
+                      phone: { type: string }
+                      email: { type: string }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Alt Kullanıcı]
+      operationId: deleteSubUser
+      summary: Alt kullanıcıyı sil
+      description: Alt kullanıcıda kalan SMS ve WhatsApp kredisi ana hesaba iade edilir.
+      security: [{ XApiKey: [] }]
+      responses:
+        '200':
+          description: Silindi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer, example: 200 }
+                  data: { type: string, example: 'Alt kullanıcıya ait tüm veriler silindi. 500 adet whatsapp kredisi, 1000 sms adet kredisi ana hesaba eklendi. ' }
+        '400': { $ref: '#/components/responses/WrappedError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    XApiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: WhatsApp, rapor, cihaz ve alt kullanıcı uçları için. SMS uçlarında anahtar gövdede `api_key` alanıyla gönderilir.
+
+  requestBodies:
+    ApiKeyOnly:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [api_key]
+            properties:
+              api_key: { $ref: '#/components/schemas/ApiKey' }
+    SmsReportId:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [api_key, report_id]
+            properties:
+              api_key: { $ref: '#/components/schemas/ApiKey' }
+              report_id: { type: integer, description: SMS gönderim yanıtındaki `id`., example: 14528263 }
+    BlacklistPhone:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [api_key, phone]
+            properties:
+              api_key: { $ref: '#/components/schemas/ApiKey' }
+              phone: { $ref: '#/components/schemas/Phone' }
+
+  responses:
+    Unauthorized:
+      description: API anahtarı eksik, hatalı veya geçersiz
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string, example: Unauthorized }
+    SmsSent:
+      description: SMS gönderildi / planlandı
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SmsSendResult' }
+    SmsError:
+      description: Gönderim hatası (`Invalid sender name`, `cancel link aktif değil`, `gönderilecek numara bulunamadı` …) veya doğrulama hatası
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/LegacyError'
+              - $ref: '#/components/schemas/ValidationError'
+    ValidationError:
+      description: Doğrulama hatası (eksik / hatalı alan)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ValidationError' }
+    WrappedError:
+      description: Hata
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/WrappedErrorBody'
+              - $ref: '#/components/schemas/ValidationError'
+
+  schemas:
+    ApiKey:
+      type: string
+      description: Panel > Sistem > Api Entegrasyonu sayfasındaki API anahtarı
+      example: '{{apiKey}}'
+    Phone:
+      type: string
+      description: Ülke koduyla telefon numarası
+      example: '+905551234567'
+    SenderName:
+      type: string
+      description: Onaylı başlık, birebir aynı yazılmalı
+      example: BASLIK
+    RegId:
+      type: string
+      description: WhatsApp cihazının reg_id değeri (`GET /wp/device` → `registration_id`)
+      example: '1234567890'
+    MessageType:
+      type: string
+      enum: [normal, turkce, unicode]
+      description: 'normal: Türkçe karakter yok, turkce: ç ğ ı ö ş ü içerir, unicode: emoji vb.'
+      example: turkce
+    MessageContentType:
+      type: string
+      enum: [bilgi, ticari]
+      default: bilgi
+      description: 'ticari: kampanya/reklam; İYS izni olmayan numaralar gönderime dahil edilmez'
+    SmsSendTime:
+      type: string
+      description: İleri tarihli gönderim, `YYYY-MM-DD HH:mm:ss`, Türkiye saati. Boş → hemen.
+      example: '2026-12-17 13:15:00'
+    WpSendDate:
+      type: string
+      description: İleri tarihli gönderim, RFC 3339 ve saat dilimi zorunlu. Boş → hemen.
+      example: '2026-12-17T13:15:00+03:00'
+    AddCancelLink:
+      type: boolean
+      default: false
+      description: Mesaja ret linki ekler; hesapta aktif ret linki paketi gerekir (`cancel link aktif değil`). OTP'de kullanmayın.
+    SmsSendResult:
+      type: object
+      properties:
+        id: { type: integer, description: Gönderim numarası; rapor ve iptal için saklayın., example: 14528263 }
+        code: { type: integer, example: 200 }
+        status: { type: string, example: success }
+        description: { type: string, example: SMS gönderimi başarıyla tamamlandı. }
+        quantity: { type: integer, description: Kalan SMS kredisi, example: 327541 }
+        numberCount: { type: integer, description: Geçerli numara sayısı, example: 1 }
+        amount: { type: integer, description: Harcanan SMS kredisi, example: 1 }
+    LegacyError:
+      type: object
+      properties:
+        code: { type: integer, example: 400 }
+        status: { type: string, example: ERROR }
+        description: { type: string, example: Invalid sender name }
+    ValidationError:
+      type: object
+      properties:
+        message: { type: string }
+        status: { type: integer, example: 400 }
+    WrappedErrorBody:
+      type: object
+      properties:
+        status: { type: integer, example: 400 }
+        data: { type: string, description: Hata metni }
+    Sender:
+      type: object
+      properties:
+        id: { type: integer, description: Başlık id'si (alt kullanıcıya başlık verirken kullanılır), example: 16428 }
+        sender: { type: string, example: BASLIK }
+        status: { type: string, example: '1' }
+        user_id: { type: integer }
+        description: { type: string }
+        created_at: { type: string, example: '2025-01-01 10:00:00' }
+    SmsReportRow:
+      type: object
+      properties:
+        id: { type: integer }
+        phone: { type: string, example: '905551234567' }
+        message: { type: string }
+        status_description:
+          type: string
+          description: '"İletim başarılı." | "İletim başarısız. Gönderim zaman aşımına uğradı." | "" (henüz kesinleşmedi)'
+          example: İletim başarılı.
+        result_time: { type: string, example: '2026-12-03 13:06:30' }
+        created_at: { type: string, example: '2026-12-03 13:06:15' }
+    SmsReportSummary:
+      type: object
+      properties:
+        id: { type: integer, example: 14528263 }
+        message: { type: string }
+        sender: { type: string, example: BASLIK }
+        credit_before: { type: integer }
+        count: { type: integer, example: 1 }
+        success: { type: integer, example: 1 }
+        fail: { type: integer, example: 0 }
+        created_at: { type: string, example: '2026-12-03 13:06:15' }
+        completed_at: { type: string, example: '2026-12-03 13:06:30' }
+    BlacklistEntry:
+      type: object
+      properties:
+        id: { type: integer }
+        phone: { type: integer, description: Ülke kodu olmadan numara, example: 5551234567 }
+        country_code: { type: string, example: '90' }
+        created_at: { type: string }
+        updated_at: { type: string }
+        added_type: { type: string, example: Panel üzerinden eklendi. }
+        user_id: { type: integer }
+    WhatsAppReportRow:
+      type: object
+      properties:
+        ID: { type: integer }
+        report_id: { type: string, format: uuid }
+        phone: { type: string, description: Ülke kodu olmadan numara, example: '5551234567' }
+        country_code: { type: string, example: '90' }
+        content: { type: string }
+        state:
+          type: integer
+          enum: [1, 2, 3, 4, 5]
+          description: 1 Başarılı, 2 Başarısız, 3 WhatsApp kullanmıyor, 4 Beklemede, 5 Duraklatıldı
+        is_read: { type: boolean }
+        send_date_from_core: { type: string, format: date-time }
+    WhatsAppCampaign:
+      type: object
+      properties:
+        report_id: { type: string, format: uuid }
+        campaign_name: { type: string }
+        total_count: { type: integer }
+        success: { type: integer }
+        fail: { type: integer }
+        send_time: { type: string, format: date-time }
+        state: { type: integer, description: '1 tamamlandı, 4 beklemede, 5 duraklatıldı' }
+    Device:
+      type: object
+      properties:
+        registration_id: { type: string, description: Gönderimlerde kullanılan reg_id }
+        device_number: { type: string, example: '905321112233' }
+        push_name: { type: string }
+        state: { type: string }
+        logout_date: { type: string, description: Doluysa cihazın bağlantısı kopmuştur }
+    IncomingMessage:
+      type: object
+      properties:
+        ID: { type: integer }
+        main_phone: { type: string, description: 'Hesabın WhatsApp numarası, `+` olmadan', example: '905321112233' }
+        with: { type: string, description: Müşterinin numarası, example: '905551234567' }
+        chat: { type: string, description: 'Sohbet anahtarı: `main_phone-with`', example: '905321112233-905551234567' }
+        regid: { type: string, description: Mesajın geldiği cihazın reg_id değeri }
+        sendby: { type: string, description: '`main_phone` ile aynıysa mesajı hesap göndermiştir' }
+        text: { type: string }
+        file: { type: string, description: 'Medya dosya adı (`GET /whatsapp/file/{filename}`); yoksa boş' }
+        time: { type: string, format: date-time }
+        is_read: { type: boolean }
+    SubUser:
+      type: object
+      properties:
+        id: { type: integer, example: 5821 }
+        name: { type: string }
+        surname: { type: string }
+        username: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        sms_credit: { type: integer, description: Kalan SMS kredisi }
+        wp_credit: { type: integer, description: Kalan WhatsApp kredisi }
+        sendername:
+          type: array
+          items: { type: integer }
+          description: Alt kullanıcının kendi başlık kayıtlarının id'leri (ana hesap başlık id'leri değildir)

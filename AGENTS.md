@@ -23,13 +23,17 @@ closest to their stack (`node/`, `python/`, `php/`, `csharp/`, `laravel/`), and 
 | `laravel/` | Laravel 12 app (service, notification channels, OTP) | `composer install && php artisan test` |
 | `docs/` | Authentication, formats, error responses (Turkish) | |
 | `prompts/` | Ready-made prompts for customers' own assistants (Turkish; English in `prompts/en/`) | |
+| `openapi/` | OpenAPI 3.1 definition (source of truth for the Postman collection) | `npx @redocly/cli lint openapi/openapi.yaml` |
+| `postman/` | Generated Postman collection — do not edit by hand; run `sh openapi/build-postman.sh` | |
 
 ## Rules
 
 - **Parity across the four languages:** if you change a scenario, update its counterparts in `node/`, `python/`, `php/`,
   `csharp/` with the same behavior. Scenario numbers and names are identical in every language (00, 01, 02a …).
 - **Verified behavior only:** samples reflect how the API behaves today. When adding an endpoint or behavior, verify it
-  with a working request or with the backend team, and update `llms-full.txt`, `llms-full.tr.txt` and `docs/` together.
+  with a working request or with the backend team, and update `llms-full.txt`, `llms-full.tr.txt`, `docs/` and
+  `openapi/openapi.yaml` together (then regenerate the Postman collection).
+- **Public API only:** use only endpoints that are part of the public API (those in `openapi/openapi.yaml`).
 - **Secrets:** API keys, real phone numbers or customer data never go into the repo. Configuration is read from `.env` /
   environment variables. Example numbers must be fake, like `05551234567` / `+905551234567`.
 - **Dependencies:** plain-language samples stay dependency-free (Python: `requests` only).

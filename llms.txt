@@ -16,6 +16,11 @@ To have an AI assistant build a VatanSMS integration, give it the single-file fu
 - [Reports and status codes](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/status-codes.md): which id is queried where, SMS/WhatsApp states, balance
 - [Sub-users](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/docs/subusers.md): create, list, update and delete sub-accounts; credit and sender rules
 
+## API definition
+
+- [OpenAPI 3.1](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/openapi/openapi.yaml): all endpoints in this repo with request/response schemas
+- [Postman collection](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/postman/vatansmsnet.postman_collection.json)
+
 ## Sample code
 
 - [Node.js client](https://raw.githubusercontent.com/vayztr/vatansmsnet-samples/main/node/lib/client.js)
